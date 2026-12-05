@@ -1,5 +1,5 @@
 <title>Daily Organizer</title>
-<meta name="daily-organizer-version" content="0.27.1">
+<meta name="daily-organizer-version" content="0.28.0">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -335,6 +335,30 @@ dialog.export { width: min(640px, calc(100vw - 32px)); }
 @media (max-width: 700px) {
   dialog.export { width: 100vw; }
   .export-body { padding: 12px max(14px, env(safe-area-inset-right, 0px)) max(20px, env(safe-area-inset-bottom, 0px)) max(14px, env(safe-area-inset-left, 0px)); }
+}
+
+/* Import: Export's dialog, a little wider, with a box to paste a list into (or a file chosen or dropped on it) and a preview of
+   what it makes before anything is written. On a phone it fills the screen, as the task view does. */
+dialog.import { width: min(720px, calc(100vw - 32px)); }
+dialog.import.is-drop .export-body { outline: 2px dashed var(--accent); outline-offset: -8px; }
+.import-src { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; margin-bottom: -8px; }
+.import-src label, .import-name label { font-size: 13px; font-weight: 500; color: var(--muted); }
+.import-src .link-btn { padding: 2px 4px; margin-right: -4px; }
+.import-name { display: grid; gap: 4px; max-width: 420px; }
+.import-name input { min-width: 0; }
+.export-body #imp-text { min-height: 9em; max-height: 45vh; }
+.import-preview { list-style: none; margin: 0; padding: 6px 0; max-height: 260px; overflow-y: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.import-preview li { display: grid; grid-template-columns: 1.4em minmax(0, 1fr); gap: 6px; padding: 3px 12px; font-size: 15px; }
+.import-preview .k { color: var(--muted); text-align: center; }
+.import-preview .t { min-width: 0; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; white-space: pre-wrap; overflow-wrap: anywhere; }
+.import-preview .is-heading .t { font-weight: 600; }
+.import-preview .is-done .t { color: var(--muted); text-decoration: line-through; }
+.import-preview .more .t { color: var(--muted); font-style: italic; }
+.import-opts { display: grid; gap: 14px; min-width: 0; }
+.import-skip { margin: 0; font-size: 14px; color: var(--muted); }
+.topic-import-new { margin: 4px 0 6px -4px; padding: 2px 4px; }
+@media (max-width: 700px) {
+  dialog.import { width: 100vw; }
 }
 
 /* What you missed: a short dialog of what's carried over, opened on a day's first load, its rows scrolling between the head
@@ -805,6 +829,7 @@ table.tasks { width: 100%; border-collapse: collapse; font-size: 15px; }
         <input type="text" id="topic-title" placeholder="New topic, e.g. Q4 planning" aria-label="New topic" maxlength="300" required>
         <button class="btn btn-primary" type="submit">Add</button>
       </form>
+      <button type="button" class="link-btn topic-import-new" id="topic-import-new" aria-haspopup="dialog">Import a list</button>
       <ul class="topic-list" id="topic-list" aria-label="Your topics"></ul>
       <p class="empty" id="empty-topics">No topics yet. Name one above to keep notes and a checklist on it.</p>
       <button type="button" class="topic-pick topic-settings-btn" id="topic-settings-btn" aria-pressed="false"><span class="tname">Settings</span></button>
@@ -826,7 +851,7 @@ table.tasks { width: 100%; border-collapse: collapse; font-size: 15px; }
       <button class="btn btn-primary" type="submit" id="sticky-submit">Stick it</button>
     </form>
     <p class="sticky-msg" id="sticky-msg" role="status"></p>
-    <div class="sticky-tools"><button type="button" class="link-btn" id="export-stickies" aria-haspopup="dialog">Export</button></div>
+    <div class="sticky-tools"><button type="button" class="link-btn" id="import-stickies" aria-haspopup="dialog">Import</button><button type="button" class="link-btn" id="export-stickies" aria-haspopup="dialog">Export</button></div>
     <ul class="sticky-board" id="sticky-board" aria-label="Your sticky notes"></ul>
     <p class="empty" id="empty-stickies">No sticky notes. Jot down anything to sort out later: each one can become a task or go into a topic.</p>
   </section>
@@ -868,6 +893,7 @@ table.tasks { width: 100%; border-collapse: collapse; font-size: 15px; }
               <button type="button" id="view-list" aria-pressed="true">List</button>
               <button type="button" id="view-table" aria-pressed="false">Table</button>
             </div>
+            <button type="button" class="link-btn" id="import-tasks" aria-haspopup="dialog">Import</button>
             <button type="button" class="link-btn" id="export-tasks" aria-haspopup="dialog">Export</button>
           </div>
         </div>
@@ -1061,6 +1087,7 @@ table.tasks { width: 100%; border-collapse: collapse; font-size: 15px; }
 
 <dialog id="task-view" class="view" aria-labelledby="view-title"></dialog>
 <dialog id="export-view" class="view export" aria-labelledby="export-title"></dialog>
+<dialog id="import-view" class="view export import" aria-labelledby="import-title"></dialog>
 <dialog id="missed-view" class="view missed" aria-labelledby="missed-title" aria-describedby="missed-sub"></dialog>
 
 <script>
@@ -2851,6 +2878,7 @@ table.tasks { width: 100%; border-collapse: collapse; font-size: 15px; }
           topicDayControls(tp, editable),
           editable ? el('button', { type: 'button', class: 'link-btn', 'aria-label': 'Edit topic: ' + (tp.title || ''), onclick: () => startTopicEdit(tp) }, 'Edit') : null,
           checklistToggle(tp),
+          editable ? el('button', { type: 'button', class: 'link-btn', id: 'topic-import', 'aria-haspopup': 'dialog', disabled: !state.confirmed, onclick: () => openImport({ into: 'topic', topic: tp.id }, 'topic-import') }, 'Import') : null,
           el('button', { type: 'button', class: 'link-btn', id: 'topic-export', 'aria-haspopup': 'dialog', onclick: () => openExport({ what: 'topics', topic: tp.id }, 'topic-export') }, 'Export'),
         ),
       ),
@@ -4169,10 +4197,621 @@ table.tasks { width: 100%; border-collapse: collapse; font-size: 15px; }
     dlg.addEventListener('close', () => { if (ui.exp) closeExport(); });
   }
 
+  // Import: a list pasted, or a file chosen or dropped (lines, Markdown bullets or checkboxes, or CSV such as Export's), made
+  // into tasks, a topic's checklist or notes (a new topic, or one already there, Main or a person's part) or sticky notes, and
+  // shown as it will be before anything is written. One dialog, opened beside each Export and set from the view. Its text box
+  // is built once each time it opens and never redrawn, so changes arriving meanwhile don't move the cursor: render() redraws
+  // only its choices, preview and buttons. Text closed without importing comes back the next time it opens, until a reload.
+  const IMPORT_INTO = [['tasks', 'Tasks'], ['topic', 'Topic'], ['stickies', 'Stickies']];
+  const IMPORT_AS = [['written', 'As written'], ['check', 'Checklist'], ['notes', 'Notes']];
+  const IMPORT_MAX = 200;
+  const IMPORT_FILE_MAX = 1024 * 1024;
+  const IMPORT_TASK_COLS = ['title', 'list', 'type', 'priority', 'day', 'for', 'with', 'ticket', 'links', 'status note', 'done comment', 'added', 'done', 'comments', 'checklist'];
+  const IMPORT_STICKY_COLS = ['text', 'colour', 'color', 'added'];
+  let importTimer = null;
+
+  // Export's date and time (2026-11-20 14:05, the user's own time), or a bare date, as a stored time; null when it isn't one.
+  function fromStamp(s) {
+    const m = String(s || '').trim().match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2}))?$/);
+    if (!m) return null;
+    const d = new Date(+m[1], +m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0));
+    return isNaN(d) ? null : d.toISOString();
+  }
+  // A line Export made bold (a task's title, its facts after a ·, or a heading note) back to its text.
+  function unbold(s) {
+    const m = String(s).match(/^\*\*(.+?)\*\*(?:\s+·\s.*)?$/);
+    return (m ? m[1].replace(/\\([\\`*_[\]])/g, '$1') : String(s)).trim();
+  }
+  // A thread line as Export writes it (2026-11-20 14:05: text) as {at, text}; one without a date is dated now.
+  function threadEntry(s, now) {
+    const m = String(s).match(/^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}):\s*([\s\S]*)$/);
+    return m && fromStamp(m[1]) ? { at: fromStamp(m[1]), text: m[2].trim() } : { at: now, text: String(s).trim() };
+  }
+  // A checklist item's ticket, as Export writes it after the text: (OPS-142), ([a name](link)) or (a link).
+  function splitTicket(s) {
+    const m = String(s).match(/^([\s\S]*\S)\s+\(([\s\S]+)\)$/);
+    if (!m) return { text: String(s).trim() };
+    const t = m[2].trim();
+    const md = t.match(/^\[([^\]]+)\]\((https?:\/\/\S+)\)$/i);
+    if (md) return { text: m[1].trim(), ticket: md[1] === refLabel(md[2]) ? md[2] : md[1] + ' ' + md[2] };
+    if (/^[A-Z][A-Z0-9_]+-\d+$/.test(t) || /^(\S.*\s)?https?:\/\/\S+$/i.test(t)) return { text: m[1].trim(), ticket: t };
+    return { text: String(s).trim() };
+  }
+  const memberNamed = (name) => state.team.find((m) => String(m.name || '').trim().toLowerCase() === String(name).trim().toLowerCase()) || null;
+
+  // CSV as Export and spreadsheets write it: cells split by commas (or tabs), quoted when they hold one, a quote ("") or a line break.
+  function csvParse(text, sep) {
+    const rows = [];
+    let row = [], cell = '', quoted = false;
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i];
+      if (quoted) {
+        if (ch !== '"') cell += ch;
+        else if (text[i + 1] === '"') { cell += '"'; i++; }
+        else quoted = false;
+      } else if (ch === '"' && !cell) quoted = true;
+      else if (ch === sep) { row.push(cell); cell = ''; }
+      else if (ch === '\n') { row.push(cell); rows.push(row); row = []; cell = ''; }
+      else cell += ch;
+    }
+    if (cell || row.length) { row.push(cell); rows.push(row); }
+    // Export's guard against formulas, a ' before = + - or @, comes off again.
+    return rows.filter((r) => r.some((c) => c.trim())).map((r) => r.map((c) => (/^'[=+\-@\t\r]/.test(c) ? c.slice(1) : c)));
+  }
+  // Whether the text is CSV: a header row naming Title (tasks, as Export writes them) or Text (sticky notes), or any file
+  // named .csv, whose header row is then left out and its first column is the text.
+  function csvOfImport(text, file) {
+    const nl = text.indexOf('\n');
+    const first = nl < 0 ? text : text.slice(0, nl);
+    const sep = first.includes('\t') && !first.includes(',') ? '\t' : ',';
+    const named = /\.(csv|tsv)$/i.test(file || '');
+    if (!first.includes(sep) && !named) return null;
+    const names = (csvParse(first, sep)[0] || []).map((h) => h.trim());
+    const head = names.map((h) => h.toLowerCase());
+    const kind = head.includes('title') ? 'tasks' : head.includes('text') ? 'stickies' : named ? 'plain' : null;
+    if (!kind) return null;
+    const rows = csvParse(text, sep);
+    return { kind, head, names, rows: rows.slice(1) };
+  }
+
+  // Lines, as typed or as Markdown: `- [ ]` or `- [x]` a checkbox, `-` `*` `+` `•` or `1.` a bullet (a nested one too, flattened),
+  // `#` a heading, `↳` a comment on the line above (as Export writes them), a line indented under a bullet more of its text,
+  // and any other line plain, marked `join` when it carries on the plain line above it with no blank line between.
+  function importLines(text, now) {
+    const out = [];
+    let last = null;
+    let blank = true;
+    let para = false;
+    const marker = /^(?:[-*+•]|\d+[.)])\s+/;
+    for (const raw of text.split('\n')) {
+      const t = raw.trim();
+      if (!t) { blank = true; para = false; continue; }
+      let m = t.match(/^(?:[-*+•]\s+)?↳\s*([\s\S]*)$/);
+      if (m && last && last.kind !== 'heading') { last.comments.push(threadEntry(m[1], now)); blank = false; continue; }
+      if (/^\s/.test(raw) && !blank && last && (last.kind === 'check' || last.kind === 'bullet') && !marker.test(t) && !/^\[[ xX]\]\s/.test(t)) {
+        last.text += '\n' + t;
+        continue;
+      }
+      if ((m = t.match(/^(#{1,6})\s+(.+)$/))) last = { kind: 'heading', level: m[1].length, text: unbold(m[2]) };
+      else if ((m = t.match(/^(?:(?:[-*+•]|\d+[.)])\s+)?\[([ xX])\]\s+(.+)$/))) last = { kind: 'check', done: m[1] !== ' ', text: unbold(m[2]) };
+      else if ((m = t.match(/^(?:[-*+•]|\d+[.)])\s+(.+)$/))) last = { kind: 'bullet', text: unbold(m[1]) };
+      else last = { kind: 'line', text: unbold(t), join: para };
+      last.comments = [];
+      out.push(last);
+      para = last.kind === 'line';
+      blank = false;
+    }
+    return out;
+  }
+
+  // A task made from a line, as the add box makes one with the dialog's list, day and type: the first line its title and
+  // the rest its first comment, as a sticky becomes one; comments under it are comments, and a ticked checkbox comes in done.
+  function lineTask(e, x, now) {
+    const { title, rest } = stickySplit(e.text);
+    const body = { title, type: x.type, status: x.day === 'someday' ? 'next' : x.status, created: now };
+    const prio = (typeInfo(x.type) || {}).priority;
+    if (prio) body.priority = prio;
+    if (x.day === 'someday') body.someday = true;
+    else if (x.day) body.today = x.day;
+    const log = [...(rest ? [{ at: now, text: rest }] : []), ...(e.comments || [])];
+    if (log.length) body.log = log;
+    if (e.done) Object.assign(body, { status: 'done', doneAt: now });
+    return body;
+  }
+
+  // A task from a row of Export's tasks CSV. The row's own List, Day, Type and Priority win over the dialog's; names are
+  // matched to the team, and one not on it is left out.
+  function csvTask(get, has, x, now, skip) {
+    const { title, rest } = stickySplit(get('title'));
+    const body = { title, type: x.type, status: x.status, created: fromStamp(get('added')) || now };
+    if (get('type').trim()) {
+      const want = get('type').trim().toLowerCase();
+      const ty = allTypes().find((t) => String(t.label).toLowerCase() === want || t.id === want);
+      body.type = ty ? ty.id : 'task';
+      if (!ty) skip('types this organizer doesn’t have, made Tasks');
+    }
+    if (has('list')) {
+      const l = get('list').trim().toLowerCase();
+      body.status = l === 'waiting on' || l === 'waiting' ? 'waiting' : l === 'done' ? 'done' : 'next';
+    }
+    const prio = has('priority') ? get('priority').trim().toLowerCase() : null;
+    if (prio === 'high' || prio === 'low') body.priority = prio;
+    else if (prio === null) { const p = (typeInfo(body.type) || {}).priority; if (p) body.priority = p; }
+    const day = has('day') ? get('day').trim() : x.day;
+    if (/^someday$/i.test(day)) { body.someday = true; if (body.status === 'waiting') body.status = 'next'; }
+    else if (isKey(day)) body.today = day;
+    const who = get('for').trim();
+    if (who && !/^me$/i.test(who)) { const m = memberNamed(who); if (m) body.owner = m.id; else skip('people not on the team'); }
+    if (body.type === 'discussion') {
+      delete body.owner;
+      const ids = [];
+      for (const n of get('with').split(/\s*,\s*|\s+and\s+/)) {
+        if (!n.trim()) continue;
+        const m = memberNamed(n);
+        if (m) ids.push(m.id); else skip('people not on the team');
+      }
+      if (ids.length) body.with = withValue(ids);
+    }
+    if (get('ticket').trim()) body.ticket = get('ticket').trim();
+    const links = get('links').split('\n').map((l) => l.trim()).filter(Boolean);
+    if (links.length) body.links = links;
+    if (get('status note').trim()) body.note = get('status note').trim();
+    if (body.status === 'done') {
+      body.doneAt = fromStamp(get('done')) || now;
+      if (get('done comment').trim()) body.comment = get('done comment').trim();
+    }
+    // Comments are "2026-11-20 14:05 text", their replies "↳ 2026-11-20 14:05: text" under them; a count means the export left them out.
+    const log = rest ? [{ at: body.created, text: rest }] : [];
+    const cm = get('comments').trim();
+    if (/^\d+$/.test(cm)) skip('comment counts (exported without comments)');
+    else if (cm) {
+      for (const line of cm.split('\n')) {
+        const t = line.trim();
+        if (!t) continue;
+        const last = log[log.length - 1];
+        const r = t.match(/^↳\s*([\s\S]*)$/);
+        if (r && last) { (last.replies = last.replies || []).push(threadEntry(r[1], now)); continue; }
+        const m = t.match(/^(\d{4}-\d{2}-\d{2} \d{2}:\d{2})\s+([\s\S]*)$/);
+        if (m && fromStamp(m[1])) log.push({ at: fromStamp(m[1]), text: m[2].trim() });
+        else if (last) last.text += '\n' + t;
+        else log.push({ at: now, text: t });
+      }
+    }
+    if (log.length) body.log = log;
+    const ck = get('checklist').trim();
+    if (/^\d+ of \d+ done$/.test(ck)) skip('checklist counts (exported without checklists)');
+    else if (ck) {
+      const items = [];
+      for (const line of ck.split('\n')) {
+        const t = line.trim();
+        if (!t) continue;
+        const last = items[items.length - 1];
+        const r = t.match(/^↳\s*([\s\S]*)$/);
+        if (r && last) { (last.comments = last.comments || []).push(threadEntry(r[1], now)); continue; }
+        const m = t.match(/^\[([ xX])\]\s*([\s\S]*)$/);
+        const { text, ticket } = splitTicket(m ? m[2] : t);
+        const item = { id: newItemId('c-'), text };
+        if (ticket) item.ticket = ticket;
+        if (m && m[1] !== ' ') Object.assign(item, { done: true, doneAt: body.doneAt || now });
+        items.push(item);
+      }
+      if (items.length) body.checklist = items;
+    }
+    return body;
+  }
+
+  // What CSV rows make: tasks from Export's tasks CSV take every column; otherwise each row's Title or Text (or a plain CSV
+  // file's first column) is the task, sticky, checklist item or note, a Done row coming in ticked.
+  function csvItems(csv, x, now, skip) {
+    const col = (name) => csv.head.indexOf(name);
+    const full = (csv.kind === 'tasks' && x.into === 'tasks') || (csv.kind === 'stickies' && x.into === 'stickies');
+    const known = csv.kind === 'plain' ? [csv.head[0]] : full ? (csv.kind === 'tasks' ? IMPORT_TASK_COLS : IMPORT_STICKY_COLS) : [csv.kind === 'tasks' ? 'title' : 'text', 'list'];
+    if (csv.kind === 'plain') skip('the header row');
+    csv.names.forEach((n, i) => { if (n && !known.includes(csv.head[i])) skip('the “' + n + '” column'); });
+    const main = csv.kind === 'tasks' ? col('title') : csv.kind === 'stickies' ? col('text') : 0;
+    const items = [];
+    for (const row of csv.rows) {
+      const get = (name) => { const i = col(name); return i < 0 ? '' : String(row[i] || ''); };
+      const has = (name) => col(name) >= 0;
+      const text = String(row[main] || '').trim();
+      if (!text) { skip('rows without ' + (csv.kind === 'tasks' ? 'a title' : 'text')); continue; }
+      if (x.into === 'tasks') {
+        const body = csv.kind === 'tasks' ? csvTask(get, has, x, now, skip) : lineTask({ text }, x, now);
+        items.push({ dest: 'task', text: body.title, done: body.status === 'done', body });
+      } else if (x.into === 'stickies') {
+        const body = { text: text.slice(0, 2000), created: (full && fromStamp(get('added'))) || now };
+        const c = (get('colour') || get('color')).trim().toLowerCase();
+        if (full && STICKY_COLORS.includes(c) && c !== 'yellow') body.color = c;
+        items.push({ dest: 'sticky', text: body.text, body });
+      } else {
+        const dest = x.as === 'check' || (x.as === 'written' && csv.kind === 'tasks') ? 'check' : 'note';
+        const done = dest === 'check' && get('list').trim().toLowerCase() === 'done';
+        const body = { id: newItemId(dest === 'check' ? 'c-' : 'n-'), text };
+        if (done) Object.assign(body, { done: true, doneAt: now });
+        items.push({ dest, text, done, body });
+      }
+    }
+    return items;
+  }
+
+  // What lines make. Into a topic, As written puts checkboxes on the checklist and the rest in notes, # headings becoming
+  // headings among them, and Export's own Checklist and Notes headings sending what's under them there; Checklist and Notes
+  // put everything in one. A paragraph is one note or one sticky; for tasks and a checklist each line is one.
+  function importItems(entries, x, now, skip) {
+    const team = new Set(state.team.map((m) => String(m.name || '').trim().toLowerCase()));
+    const topic = x.into === 'topic';
+    const placed = [];
+    let section = null;
+    for (const e of entries) {
+      let dest;
+      if (e.kind === 'heading') {
+        const h = e.text.toLowerCase();
+        if (topic && (h === 'checklist' || h === 'notes')) { section = h === 'checklist' ? 'check' : 'note'; continue; }
+        if (topic && section && (h === 'main' || team.has(h))) continue;
+        if (!topic || x.as === 'check' || (x.as === 'written' && section === 'check')) { skip('headings'); continue; }
+        dest = 'heading';
+      } else if (x.into === 'tasks') dest = 'task';
+      else if (x.into === 'stickies') dest = 'sticky';
+      else if (x.as !== 'written') dest = x.as === 'check' ? 'check' : 'note';
+      else dest = e.kind === 'check' || section === 'check' ? 'check' : 'note';
+      const prev = placed[placed.length - 1];
+      if (e.kind === 'line' && e.join && prev && prev.kind === 'line' && prev.dest === dest && (dest === 'note' || dest === 'sticky')) {
+        prev.text += '\n' + e.text;
+        prev.comments.push(...e.comments);
+        continue;
+      }
+      placed.push({ ...e, dest, comments: [...(e.comments || [])] });
+    }
+    return placed.map((e) => {
+      if (e.dest === 'task') { const body = lineTask(e, x, now); return { dest: 'task', text: body.title, done: Boolean(e.done), body }; }
+      if (e.dest === 'heading') return { dest: 'heading', text: e.text, body: { id: newItemId('n-'), text: e.text, heading: true } };
+      if (e.dest === 'check') {
+        const { text, ticket } = splitTicket(e.text);
+        const body = { id: newItemId('c-'), text };
+        if (ticket) body.ticket = ticket;
+        if (e.done) Object.assign(body, { done: true, doneAt: now });
+        if (e.comments.length) body.comments = e.comments;
+        return { dest: 'check', text: text + (ticket ? ' (' + ticket + ')' : ''), done: Boolean(e.done), body };
+      }
+      if (e.dest === 'note') {
+        const body = { id: newItemId('n-'), text: e.text };
+        if (e.comments.length) body.comments = e.comments;
+        return { dest: 'note', text: e.text, body };
+      }
+      if (e.comments.length) skip('comments');
+      const text = e.text.slice(0, 2000);
+      return { dest: 'sticky', text, body: { text, created: now } };
+    });
+  }
+
+  // What an import makes from its text and choices, at most IMPORT_MAX things, and what it leaves out. A new topic is named
+  // by hand, else by a # heading the text starts with, else by the file's name.
+  function importPlan(x) {
+    const now = new Date().toISOString();
+    const text = String(x.text || '').replace(/^﻿/, '').replace(/\r\n?/g, '\n');
+    const skipped = new Map();
+    const skip = (what) => skipped.set(what, (skipped.get(what) || 0) + 1);
+    const newTopic = x.into === 'topic' && x.topic === '__new';
+    let suggested = x.file ? x.file.replace(/\.[^.]+$/, '').trim() : '';
+    const csv = text.trim() ? csvOfImport(text, x.file) : null;
+    let items;
+    if (csv) items = csvItems(csv, x, now, skip);
+    else {
+      const entries = text.trim() ? importLines(text, now) : [];
+      if (newTopic && entries[0] && entries[0].kind === 'heading' && entries[0].level === 1) suggested = entries.shift().text;
+      items = importItems(entries, x, now, skip);
+    }
+    const total = items.length;
+    if (total > IMPORT_MAX) items = items.slice(0, IMPORT_MAX);
+    suggested = suggested.slice(0, 300);
+    return { items, total, skipped, csv: csv ? csv.kind : null, newTopic, suggested, name: (x.named ? x.name : suggested).trim().slice(0, 300) };
+  }
+  // Where the tasks go, in words: "to Up Next", "for today", "for someday".
+  const importWhere = (x, plan) => (plan.csv === 'tasks' ? 'where the file puts them' : x.day === 'someday' ? 'for someday'
+    : x.day ? 'for ' + dayWord(x.day, dayKey()) : x.status === 'waiting' ? 'to Waiting On' : 'to Up Next');
+  const plural = (n, one, many) => n + ' ' + (n === 1 ? one : many);
+  // What an import of tasks or sticky notes is made of, so one that stopped part-way carries on, rather than adding the first
+  // ones again, when it's run again unchanged.
+  const importSig = (x) => JSON.stringify([x.into, x.text, x.file, x.status, x.day, x.type]);
+  const importFrom = (x) => (x.resume && x.resume.sig === importSig(x) ? x.resume.n : 0);
+  function importSummary(x, plan) {
+    const n = plan.items.length;
+    const of = plan.total > n ? ' (the first ' + n + ' of ' + plan.total + ')' : '';
+    if (x.into === 'tasks') return plural(n, 'task', 'tasks') + ' ' + importWhere(x, plan) + of;
+    if (x.into === 'stickies') return plural(n, 'sticky note', 'sticky notes') + of;
+    const count = (dest, one, many) => { const c = plan.items.filter((it) => it.dest === dest).length; return c ? plural(c, one, many) : null; };
+    const bits = [count('check', 'checklist item', 'checklist items'), count('note', 'note', 'notes'), count('heading', 'heading', 'headings')].filter(Boolean);
+    const what = bits.length > 1 ? bits.slice(0, -1).join(', ') + ' and ' + bits[bits.length - 1] : bits[0];
+    const tp = state.topics.find((t) => t.id === x.topic);
+    const where = plan.newTopic ? 'into a new topic' + (plan.name ? ', “' + plan.name + '”' : '')
+      : 'into ' + (x.part === 'main' ? '' : memberName(x.part) + '’s part of ') + '“' + ((tp && tp.title) || 'the topic') + '”';
+    return what + ' ' + where + of;
+  }
+
+  // The Tasks screen's Import starts where the add box does: the list, day and type of the tab shown (a task, on People).
+  function importTasksPreset() {
+    const d = addDefaults(dayKey());
+    return { into: 'tasks', type: d.type === 'discussion' ? 'task' : d.type, status: d.status, day: d.day };
+  }
+  function openImport(preset, opener) {
+    const draft = ui.impDraft || {};
+    ui.imp = { into: 'tasks', type: 'task', status: 'next', day: '', topic: '__new', part: 'main', as: 'written', name: '', named: false,
+      text: draft.text || '', file: draft.file || '', resume: draft.resume || null, msg: '', busy: false, done: null, ...preset, opener };
+    render();
+    const f = $('imp-text');
+    if (f) f.focus();
+  }
+  // Closing keeps the text for the next time it opens, and puts the focus back on the Import button that opened it.
+  function closeImport() {
+    const x = ui.imp;
+    if (!x) return;
+    ui.imp = null;
+    ui.impDraft = x.text.trim() ? { text: x.text, file: x.file, resume: x.resume || null } : null;
+    render();
+    const b = x.opener && $(x.opener);
+    if (b) b.focus();
+  }
+  function readImportFile(f) {
+    const x = ui.imp;
+    if (!x || !f) return;
+    const say = (msg) => { x.msg = msg; renderImport(); };
+    if (/\.json$/i.test(f.name) || f.type === 'application/json') return say('A JSON backup can’t be restored here yet. Import a list, a Markdown file or a CSV file.');
+    if (f.type && !/^text\//.test(f.type) && !/\.(txt|md|markdown|csv|tsv)$/i.test(f.name)) return say('“' + f.name + '” isn’t a text, Markdown or CSV file.');
+    if (f.size > IMPORT_FILE_MAX) return say('“' + f.name + '” is over 1 MB, too big to import.');
+    f.text().then((t) => {
+      if (ui.imp !== x) return;
+      Object.assign(x, { text: t, file: f.name, fileHead: t.replace(/^\uFEFF/, '').split(/\r?\n/, 1)[0], done: null });
+      const box = $('imp-text');
+      if (box) { box.value = t; box.focus(); }
+      say('Read “' + f.name + '”.');
+    }, () => { if (ui.imp === x) say('That file couldn’t be read.'); });
+  }
+
+  // The dialog's fixed parts, made once each time it opens: the text box and the new topic's name are never redrawn.
+  function buildImport(dlg, x) {
+    const later = () => { clearTimeout(importTimer); importTimer = setTimeout(renderImport, 120); };
+    const box = el('textarea', {
+      id: 'imp-text', rows: '8', spellcheck: 'false', 'aria-describedby': 'imp-sum',
+      placeholder: 'One a line, Markdown bullets and checkboxes (- [ ] and - [x]), or CSV with a header row',
+      // Text that no longer starts as the file did was pasted over it: the file's name stops counting.
+      oninput: (e) => { x.text = e.target.value; if (x.file && !x.text.startsWith(x.fileHead || '')) x.file = ''; x.msg = ''; x.done = null; later(); },
+    });
+    box.value = x.text;
+    const file = el('input', {
+      type: 'file', id: 'imp-file', hidden: true, tabindex: '-1', accept: '.txt,.md,.markdown,.csv,.tsv,text/plain,text/markdown,text/csv',
+      onchange: (e) => { readImportFile(e.target.files && e.target.files[0]); e.target.value = ''; },
+    });
+    const name = el('input', { type: 'text', id: 'imp-name', maxlength: '300', autocomplete: 'off', oninput: (e) => { x.name = e.target.value; x.named = true; later(); } });
+    dlg.replaceChildren(
+      el('div', { class: 'view-head' },
+        el('div', { class: 'view-title-row' },
+          el('h2', { class: 'view-title', id: 'import-title' }, 'Import'),
+          el('button', { type: 'button', class: 'icon-btn view-close', id: 'imp-close', 'aria-label': 'Close', title: 'Close (Esc)', onclick: closeImport }, '×'),
+        ),
+      ),
+      el('div', { class: 'export-body import-body' },
+        el('div', { class: 'import-opts', id: 'imp-opts' }),
+        el('div', { class: 'import-name', id: 'imp-name-row' }, el('label', { for: 'imp-name' }, 'New topic’s name'), name),
+        el('div', { class: 'import-src' },
+          el('label', { for: 'imp-text' }, 'Paste a list, or drop a file here'),
+          el('button', { type: 'button', class: 'link-btn', id: 'imp-choose', onclick: () => file.click() }, 'Choose a file…'),
+          file,
+        ),
+        box,
+        el('p', { class: 'export-hint', id: 'imp-hint' }),
+        el('ul', { class: 'import-preview', id: 'imp-preview', 'aria-label': 'What it makes' }),
+        el('p', { class: 'import-skip', id: 'imp-skip' }),
+        el('p', { class: 'export-sum', id: 'imp-sum' }),
+        el('div', { class: 'export-actions', id: 'imp-actions' }),
+      ),
+    );
+  }
+
+  function renderImport() {
+    clearTimeout(importTimer);
+    const dlg = $('import-view');
+    const x = ui.imp && !state.closed ? ui.imp : null;
+    if (!x) {
+      ui.imp = null;
+      if (dlg.open) dlg.close();
+      if (dlg.firstChild) dlg.replaceChildren();
+      dlg.classList.remove('is-drop');
+      return;
+    }
+    // A choice that's gone since (a topic or a person removed, a type turned off) goes back to the first.
+    const today = dayKey();
+    const topics = topicsNewest();
+    if (x.topic !== '__new' && !topics.some((tp) => tp.id === x.topic)) x.topic = '__new';
+    const tp = topics.find((t) => t.id === x.topic) || null;
+    const parts = tp ? topicParts(tp).filter((k) => state.team.some((m) => m.id === k)) : [];
+    if (x.part !== 'main' && !parts.includes(x.part)) x.part = 'main';
+    if (!typeChoices(x.type).some(([v]) => v === x.type)) x.type = 'task';
+    const days = [['', 'No day'], ...dayChoices(today), ['someday', 'Someday']];
+    if (!days.some(([v]) => v === x.day)) x.day = '';
+    if (!dlg.firstChild) buildImport(dlg, x);
+    const set = (key, value) => { x[key] = value; x.msg = ''; x.done = null; render(); };
+    const seg = (id, label, choices, key) => el('div', { class: 'row' },
+      el('span', { class: 'label', id }, label),
+      el('span', { class: 'seg', role: 'group', 'aria-labelledby': id }, choices.map(([v, l]) => el('button', {
+        type: 'button', class: 'btn', id: id + '-' + v, 'aria-pressed': String(x[key] === v), disabled: x.busy, onclick: () => set(key, v),
+      }, l))));
+    const field = (id, label, control) => el('div', { class: 'field' }, el('label', { for: id }, label), control);
+    const select = (id, choices, key) => {
+      const s = el('select', { id, disabled: x.busy, onchange: (e) => set(key, e.target.value) }, choices.map(([v, l]) => el('option', { value: v }, l)));
+      s.value = x[key];
+      return s;
+    };
+    const opts = x.into === 'tasks' ? el('div', { class: 'export-opts' },
+      x.day === 'someday' ? null : field('imp-status', 'List', select('imp-status', [['next', 'Up Next'], ['waiting', 'Waiting On']], 'status')),
+      field('imp-day', 'Day', select('imp-day', days, 'day')),
+      field('imp-type', 'Type', select('imp-type', typeChoices(x.type), 'type')),
+    ) : x.into === 'topic' ? el('div', { class: 'export-opts' },
+      field('imp-topic', 'Topic', select('imp-topic', [['__new', 'New topic'], ...topics.map((t) => [t.id, String(t.title || '(untitled)')])], 'topic')),
+      parts.length ? field('imp-part', 'Part', select('imp-part', [['main', 'Main'], ...parts.map((k) => [k, memberName(k)])], 'part')) : null,
+    ) : null;
+    $('imp-opts').replaceChildren(seg('imp-into', 'Into', IMPORT_INTO, 'into'), opts || '', x.into === 'topic' ? seg('imp-as', 'As', IMPORT_AS, 'as') : '');
+
+    const plan = importPlan(x);
+    const name = $('imp-name');
+    $('imp-name-row').hidden = !plan.newTopic;
+    if (!x.named && document.activeElement !== name) name.value = plan.suggested;
+    name.disabled = x.busy;
+    $('imp-text').disabled = x.busy;
+    $('imp-choose').disabled = x.busy;
+
+    const hint = plan.csv ? (plan.csv === 'tasks' && x.into === 'tasks' ? 'Read as CSV: the file’s List, Day and Type win over these where it has them.' : 'Read as CSV.')
+      : x.into === 'tasks' ? 'One task a line; a ticked checkbox comes in done.'
+      : x.into === 'stickies' ? 'One sticky note a paragraph or bullet.'
+      : x.as === 'written' ? 'Checkboxes go on the checklist and the rest into notes, a paragraph or bullet each; # headings become headings.'
+      : x.as === 'check' ? 'One checklist item a line; ticked checkboxes come in ticked.'
+      : 'One note a paragraph or bullet; # headings become headings.';
+    $('imp-hint').textContent = hint;
+
+    const KIND = { task: ['○', 'Task'], check: ['☐', 'Checklist item'], note: ['•', 'Note'], heading: ['#', 'Heading'], sticky: ['▭', 'Sticky note'] };
+    const row = (it) => {
+      const [k, word] = it.done ? (it.dest === 'task' ? ['✓', 'Done task'] : ['☑', 'Ticked item']) : KIND[it.dest];
+      return el('li', { class: 'is-' + it.dest + (it.done ? ' is-done' : '') },
+        el('span', { class: 'k', 'aria-hidden': 'true' }, k),
+        el('span', { class: 't' }, el('span', { class: 'sr' }, word + ': '), it.text));
+    };
+    const shown = plan.items.slice(0, 50).map(row);
+    const more = plan.total - shown.length;
+    if (more > 0) shown.push(el('li', { class: 'more' }, el('span', { class: 'k' }), el('span', { class: 't' }, 'and ' + more + ' more')));
+    $('imp-preview').replaceChildren(...shown);
+    $('imp-preview').hidden = !shown.length || Boolean(x.done);
+    const skipped = [...plan.skipped].map(([what, n]) => what + (n > 1 ? ' (' + n + ')' : ''));
+    $('imp-skip').textContent = skipped.length && !x.done ? 'Left out: ' + skipped.join(' · ') + '.' : '';
+    $('imp-skip').hidden = !skipped.length || Boolean(x.done);
+
+    const ready = state.confirmed && !state.readOnly && Boolean(db);
+    const blocked = plan.newTopic && !plan.name;
+    $('imp-sum').textContent = x.done ? '' : !state.confirmed ? 'Loading your organizer…' : !x.text.trim() ? 'Paste or drop a list to see what it makes.'
+      : !plan.items.length ? 'Nothing to import in this text.' : blocked ? 'Name the new topic to import into it.'
+      : importSummary(x, plan) + (importFrom(x) ? ', the first ' + importFrom(x) + ' in already.' : '.');
+    $('imp-sum').hidden = Boolean(x.done);
+    $('imp-actions').replaceChildren(
+      el('p', { class: 'export-msg', id: 'imp-msg', role: 'status' }, x.msg),
+      x.done ? null : el('button', { type: 'button', class: 'btn', onclick: closeImport }, 'Close'),
+      el('button', {
+        type: 'button', class: 'btn btn-primary', id: 'imp-go', onclick: doImport,
+        disabled: !x.done && (x.busy || !ready || !plan.items.length || blocked),
+      }, x.done ? 'Done' : x.busy ? 'Importing…' : 'Import'),
+    );
+    if (!dlg.open) { try { dlg.showModal(); } catch (e) { dlg.show(); } }
+  }
+
+  // Import: a topic in one write (a new one set, or one there updated with its lists as they are now plus what's new); tasks and
+  // sticky notes one after another in one queued write, so a failure stops the rest and says how far it got.
+  function doImport() {
+    const x = ui.imp;
+    if (!x || x.busy) return;
+    if (x.done) { closeImport(); return; }
+    if (!db || state.readOnly || !state.confirmed) return;
+    const plan = importPlan(x);
+    if (!plan.items.length || (plan.newTopic && !plan.name)) return;
+    const now = new Date().toISOString();
+    x.busy = true;
+    x.msg = 'Importing…';
+    if (x.into === 'topic') {
+      const checks = plan.items.filter((it) => it.dest === 'check').map((it) => it.body);
+      const notes = plan.items.filter((it) => it.dest !== 'check').map((it) => it.body);
+      let ok = false;
+      let id, op;
+      if (plan.newTopic) {
+        const ref = db.collection('topics').doc();
+        const body = { title: plan.name, created: now };
+        if (checks.length) body.checklist = checks;
+        if (notes.length) body.notes = notes;
+        id = ref.id;
+        op = () => ref.set(body).then(() => { ok = true; });
+      } else {
+        const tp = state.topics.find((t) => t.id === x.topic);
+        if (!tp) { x.busy = false; x.msg = ''; render(); return; }
+        const main = x.part === 'main';
+        const was = main ? tp : partOf(tp, x.part);
+        const lists = {};
+        if (checks.length) lists.checklist = [...itemsIn(was.checklist), ...checks];
+        if (notes.length) lists.notes = [...itemsIn(was.notes), ...notes];
+        const fields = main ? lists : { people: { ...peopleOf(tp), [x.part]: { ...partOf(tp, x.part), ...lists } } };
+        id = tp.id;
+        op = () => topicRef(tp.id).update(fields).then(() => { ok = true; });
+      }
+      render();
+      write('topic-' + id, op).then(() => {
+        x.busy = false;
+        if (!ok) { x.msg = 'Nothing was imported, as the change didn’t save.' + (state.readOnly ? ' ' + state.error : ''); if (ui.imp === x) render(); return; }
+        ui.impDraft = null;
+        if (ui.imp !== x) return;
+        // The topic opens on what was added: its part unfolded, and its checklist shown if this device had hidden it.
+        let folds = false;
+        for (const kind of ['check', 'points']) if (ui.topicFolded.delete(id + ':' + kind + ':' + x.part)) folds = true;
+        if (folds) saveFolded();
+        if (checks.length && ui.noChecklist.delete(id)) { try { localStorage.setItem('organizer-topic-nochecklist', JSON.stringify([...ui.noChecklist])); } catch (e) { /* kept for this visit */ } }
+        ui.imp = null;
+        openTopic(id);
+      });
+      return;
+    }
+    const coll = x.into === 'tasks' ? 'tasks' : 'stickies';
+    const from = importFrom(x);
+    const bodies = plan.items.slice(from).map((it) => it.body);
+    const refs = bodies.map(() => db.collection(coll).doc());
+    let n = 0;
+    render();
+    // Each one is set on a ref made beforehand, so the retry write() makes after a brief outage carries on rather than repeating.
+    write('import', async () => { while (n < bodies.length) { await refs[n].set(bodies[n]); n++; } }).then(() => {
+      x.busy = false;
+      if (n === bodies.length) {
+        const all = from + n;
+        x.done = true;
+        x.msg = 'Added ' + (coll === 'tasks' ? plural(all, 'task', 'tasks') + ' ' + importWhere(x, plan) : plural(all, 'sticky note', 'sticky notes')) + '.';
+        Object.assign(x, { text: '', file: '', name: '', named: false, resume: null });
+        ui.impDraft = null;
+        const box = $('imp-text');
+        if (box) box.value = '';
+      } else {
+        const got = from + n;
+        const all = plan.items.length;
+        if (got) x.resume = { sig: importSig(x), n: got };
+        x.msg = (got ? 'Stopped after ' + got + ' of ' + all + ', as a change didn’t save.' : 'Nothing was imported, as the change didn’t save.')
+          + (state.readOnly ? ' ' + state.error : ' Import again to add ' + (got ? 'the other ' + (all - got) : 'them') + '.');
+      }
+      if (ui.imp === x) render();
+    });
+  }
+  // The Import dialog closes as Export does: × or Close, Escape, or a click on the dimmed page around it. A file dropped
+  // anywhere on it is read into the box.
+  {
+    const dlg = $('import-view');
+    const outside = (e) => {
+      const r = dlg.getBoundingClientRect();
+      return e.target === dlg && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom);
+    };
+    let downOutside = false;
+    dlg.addEventListener('pointerdown', (e) => { downOutside = outside(e); });
+    dlg.addEventListener('click', (e) => { if (downOutside && outside(e)) closeImport(); downOutside = false; });
+    // A close event that comes late, once the dialog has opened again, is the earlier close's: it leaves the new one be.
+    dlg.addEventListener('close', () => { if (ui.imp && !dlg.open) closeImport(); });
+    const files = (e) => Boolean(e.dataTransfer) && [...(e.dataTransfer.types || [])].includes('Files');
+    dlg.addEventListener('dragover', (e) => {
+      if (!ui.imp || ui.imp.busy || !files(e)) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'copy';
+      dlg.classList.add('is-drop');
+    });
+    dlg.addEventListener('dragleave', (e) => { if (!dlg.contains(e.relatedTarget)) dlg.classList.remove('is-drop'); });
+    dlg.addEventListener('drop', (e) => {
+      if (!ui.imp || !files(e)) return;
+      e.preventDefault();
+      dlg.classList.remove('is-drop');
+      if (!ui.imp.busy) readImportFile(e.dataTransfer.files[0]);
+    });
+  }
+
   // What you missed: the first time the page loads on a day, on this device, a dialog lists what was planned for a day gone
   // by and isn't done: the user's own open tasks (Carried over's, in its order) and the topics still holding such a day. A row
   // can be planned for today, and a topic marked covered, one write each; the dialog itself writes nothing. It waits until
-  // tasks, days and topics have loaded, and doesn't open over the task view or Export, or when nothing was missed. The day it
+  // tasks, days and topics have loaded, and doesn't open over the task view, Export or Import, or when nothing was missed. The day it
   // last opened is kept on the device (`organizer-missed-day`); with storage blocked it opens on each load.
   function missedLists(today) {
     const byDay = (a, b) => topicDay(a).localeCompare(topicDay(b)) || String(a.title || '').localeCompare(String(b.title || ''));
@@ -4189,7 +4828,7 @@ table.tasks { width: 100%; border-collapse: collapse; font-size: 15px; }
     const remember = () => { try { localStorage.setItem('organizer-missed-day', today); } catch (e) { /* not kept: it opens on each load */ } };
     // Left open past midnight, it lists the new day's, which then counts as shown for that day.
     if (ui.missed) { missedChecked = today; remember(); return; }
-    if (ui.view || ui.exp) return;
+    if (ui.view || ui.exp || ui.imp) return;
     missedChecked = today;
     let seen = null;
     try { seen = localStorage.getItem('organizer-missed-day'); } catch (e) { /* not kept */ }
@@ -4507,8 +5146,11 @@ table.tasks { width: 100%; border-collapse: collapse; font-size: 15px; }
     for (const c of $('settings-form').elements) c.disabled = state.readOnly || !db;
     const ticketInput = $('set-ticket');
     if (!ui.settingsTyped && document.activeElement !== ticketInput) ticketInput.value = state.settings.ticketUrl || '';
+    // Import writes, so it's offered only where changes save, once the organizer has loaded.
+    for (const id of ['import-tasks', 'import-stickies', 'topic-import-new']) { const b = $(id); b.hidden = state.readOnly || !db; b.disabled = !state.confirmed; }
     renderTaskView();
     renderExport();
+    renderImport();
     checkMissed();
     renderMissed();
 
@@ -4616,6 +5258,9 @@ table.tasks { width: 100%; border-collapse: collapse; font-size: 15px; }
   });
   $('export-tasks').addEventListener('click', () => openExport(exportTasksPreset(), 'export-tasks'));
   $('export-stickies').addEventListener('click', () => openExport({ what: 'stickies' }, 'export-stickies'));
+  $('import-tasks').addEventListener('click', () => openImport(importTasksPreset(), 'import-tasks'));
+  $('import-stickies').addEventListener('click', () => openImport({ into: 'stickies' }, 'import-stickies'));
+  $('topic-import-new').addEventListener('click', () => openImport({ into: 'topic', topic: '__new' }, 'topic-import-new'));
   $('add-type').addEventListener('change', (e) => { ui.addType = e.target.value; render(); });
   $('people-select').addEventListener('change', (e) => pickPerson(e.target.value || null));
   $('topic-settings-btn').addEventListener('click', openTopicSettings);
