@@ -1,5 +1,5 @@
 <title>Daily Organizer</title>
-<meta name="daily-organizer-version" content="0.25.0">
+<meta name="daily-organizer-version" content="0.26.0">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -450,6 +450,29 @@ body.is-dragging-note, body.is-dragging-note * { cursor: grabbing !important; us
 .points li.is-editing .note-tools { padding-left: 0; }
 .points textarea { display: block; width: 100%; min-height: 3.4em; field-sizing: content; max-height: 60vh; resize: vertical; padding: 6px 8px; border: 1px solid var(--line); border-radius: 5px; background: var(--surface); box-sizing: border-box; font-size: 15px; }
 .points .add-note { display: grid; gap: 6px; justify-items: start; }
+/* A note that's a heading is bold and larger, with no bullet, a little apart from the notes before it; the notes after it
+   sit indented under it, grip and bullet included. */
+.points li.is-heading .item { font-size: 17px; font-weight: 700; }
+.points li.is-heading .item::before { content: none; }
+.points li.is-heading:not(:first-child) { margin-top: 8px; }
+.points li.under-heading { padding-left: 20px; }
+.points li.under-heading .grip { left: 14px; }
+/* Comments on a note or checklist item, and replies to a task's comment: lines under it, each marked ↳, with the date muted
+   after the text and Edit and Remove after that. */
+ul.thread { list-style: none; margin: 2px 0 0; padding: 0; display: grid; gap: 3px; }
+ul.thread > li { position: static; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 6px; align-items: baseline; margin: 0; padding: 0; border-radius: 0; }
+.thread .c-mark { color: var(--muted); font-size: 14px; }
+.thread .c-text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 15px; color: var(--ink); }
+.thread .c-when { margin-left: 8px; font-size: 13px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.thread .c-tools { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0 2px; margin-left: 6px; font-size: 13px; color: var(--muted); }
+.thread .c-tools .link-btn { padding: 0 4px; font-size: 13px; }
+.thread-form { display: grid; gap: 6px; min-width: 0; }
+.thread-form textarea { display: block; width: 100%; min-height: 3.4em; field-sizing: content; max-height: 40vh; resize: vertical; padding: 6px 8px; border: 1px solid var(--line); border-radius: 5px; background: var(--surface); box-sizing: border-box; font-size: 15px; }
+.thread-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.thread-add { margin-top: 4px; }
+.points ul.thread, .points .thread-add { padding-left: 18px; }
+.checklist:not(.points) li > ul.thread, .checklist:not(.points) li > .thread-add { grid-column: 2 / -1; }
+.checklist:not(.points) li.is-editing > ul.thread { grid-column: 1 / -1; }
 .topics .back { display: none; justify-self: start; padding-left: 0; }
 /* Who a topic is with sits under its name; the Topics screen's Settings holds the same team as the Tasks screen's. */
 .topic-with { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
@@ -1018,7 +1041,7 @@ table.tasks { width: 100%; border-collapse: collapse; font-size: 15px; }
 (() => {
   const $ = (id) => document.getElementById(id);
   const state = { tasks: [], days: [], settings: {}, team: [], types: [], jira: [], topics: [], stickies: [], teamLoaded: false, typesLoaded: false, settingsLoaded: false, jiraLoaded: false, confirmed: false, slow: false, error: '', note: '', readOnly: false, closed: false };
-  const ui = { completing: null, removing: null, editing: null, clearing: false, drafts: {}, open: new Set(), view: null, logRemoving: null, logEditing: null, itemEditing: null, itemRemoving: null, itemOpen: null, screen: 'tasks', topicSel: null, topicFolded: new Set(), topicAddTo: {}, topicPicked: false, topicEditing: null, topicRemoving: null, layout: 'list', tab: 'today', filter: 'all', day: null, addWith: null, addDay: null, addType: null, addStatus: null, addPriority: null, person: null, withOpen: null, topicSettings: false, teamRemoving: null, typeEditing: null, typeRemoving: null, noChecklist: new Set(), stickyEditing: null, stickyRemoving: null, stickyMove: null, stickyMsg: null, fromSticky: null };
+  const ui = { completing: null, removing: null, editing: null, clearing: false, drafts: {}, open: new Set(), view: null, logRemoving: null, logEditing: null, itemEditing: null, itemRemoving: null, itemOpen: null, threadAdding: null, threadEditing: null, threadRemoving: null, screen: 'tasks', topicSel: null, topicFolded: new Set(), topicAddTo: {}, topicPicked: false, topicEditing: null, topicRemoving: null, layout: 'list', tab: 'today', filter: 'all', day: null, addWith: null, addDay: null, addType: null, addStatus: null, addPriority: null, person: null, withOpen: null, topicSettings: false, teamRemoving: null, typeEditing: null, typeRemoving: null, noChecklist: new Set(), stickyEditing: null, stickyRemoving: null, stickyMove: null, stickyMsg: null, fromSticky: null };
   const chains = new Map();
   // The built-in types: id, label, the priority a new task of the type starts at, whether it has a tab of its own and
   // whether it starts off (GitHub and Jira wait to be turned on). The user's own are rows in types/<id>; a row with a
@@ -1576,6 +1599,7 @@ table.tasks { width: 100%; border-collapse: collapse; font-size: 15px; }
   function openView(id, focusId) {
     ui.view = id;
     ui.logRemoving = ui.logEditing = ui.itemEditing = ui.itemRemoving = null;
+    clearThread();
     render();
     const f = (focusId && $(focusId)) || $('view-close');
     if (f) f.focus();
@@ -1587,6 +1611,7 @@ table.tasks { width: 100%; border-collapse: collapse; font-size: 15px; }
     if (!id) return;
     ui.view = null;
     ui.logRemoving = ui.logEditing = ui.itemEditing = ui.itemRemoving = null;
+    clearThread();
     render();
     const a = rowAnchor(id);
     if (a) a.focus();
@@ -1640,16 +1665,26 @@ table.tasks { width: 100%; border-collapse: collapse; font-size: 15px; }
     render();
   }
 
-  // The entries with their Edit and Remove, then a box for a new one. `close`, if given, adds a Close button.
+  // The entries with their Edit, Reply and Remove, each with its replies under it, then a box for a new one. `close`, if given,
+  // adds a Close button.
   function entriesBox(box, close) {
     const editable = !state.readOnly;
     const w = box.words;
     const key = 'log-' + box.key;
     const ek = 'logedit-' + box.key;
+    const seen = new Set();
     return el('div', { class: 'log', id: 'logbox-' + box.key },
       el('h3', {}, w.title),
       box.entries.length ? el('ol', {}, box.entries.map((entry, i) => {
         const rk = box.key + ':' + i;
+        // A comment's replies, keyed by its date, so the reply box stays on it when an earlier comment goes.
+        let tk = String(entry.at || '').replace(/\D/g, '') || 'i' + i;
+        if (seen.has(tk)) tk += '-' + i;
+        seen.add(tk);
+        const th = {
+          key: 'lc-' + box.key + '-' + tk, entries: threadOf(entry.replies), words: THREAD_WORDS.reply, tools: editable,
+          update: (fn) => box.save(box.entries.map((e) => (sameEntry(e, entry) ? withThread(e, 'replies', fn(threadOf(e.replies))) : e))),
+        };
         if (editable && ui.logEditing && ui.logEditing.id === box.key && ui.logEditing.at === entry.at && ui.logEditing.text === entry.text) {
           const cancel = () => { ui.logEditing = null; delete ui.drafts[ek]; render(); };
           return el('li', {},
@@ -1663,16 +1698,21 @@ table.tasks { width: 100%; border-collapse: collapse; font-size: 15px; }
               el('button', { type: 'button', class: 'btn', onclick: cancel }, 'Cancel'),
               el('button', { type: 'button', class: 'btn btn-primary', id: ek + '-save', disabled: !(ui.drafts[ek] || '').trim(), onclick: () => saveEntryEdit(box, entry) }, 'Save ' + w.one),
             ),
+            threadList({ ...th, tools: false }),
           );
         }
         const tools = !editable ? null : ui.logRemoving === rk
-          ? [el('button', { type: 'button', class: 'link-btn danger', onclick: () => removeEntry(box, entry) }, 'Remove'),
+          ? [th.entries.length ? el('span', {}, 'Remove it and its replies?') : null,
+             el('button', { type: 'button', class: 'link-btn danger', onclick: () => removeEntry(box, entry) }, 'Remove'),
              el('button', { type: 'button', class: 'link-btn', onclick: () => { ui.logRemoving = null; render(); } }, 'Keep')]
           : [el('button', { type: 'button', class: 'link-btn', 'aria-label': 'Edit this ' + w.one, onclick: () => startEntryEdit(box, entry) }, 'Edit'),
+             threadOpener(th, 'Reply to this ' + w.one),
              el('button', { type: 'button', class: 'link-btn', 'aria-label': 'Remove this ' + w.one, onclick: () => { ui.logRemoving = rk; render(); } }, 'Remove')];
         return el('li', {},
           el('div', { class: 'when' }, el('span', {}, stamp(entry.at)), tools),
           el('div', { class: 'text' }, String(entry.text || '')),
+          threadList(th),
+          threadForm(th),
         );
       })) : (editable ? null : el('p', { class: 'empty' }, w.none)),
       editable ? el('textarea', {
@@ -1698,12 +1738,13 @@ table.tasks { width: 100%; border-collapse: collapse; font-size: 15px; }
   const itemKey = (c, i) => (c.id ? String(c.id) : '#' + i);
   const newItemId = (prefix) => prefix + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 
-  // Adds the item typed in the box `key` (the box's own add box, unless one add box serves several lists).
-  function addItem(box, key = 'item-' + box.key) {
+  // Adds the item typed in the box `key` (the box's own add box, unless one add box serves several lists), with `extra`
+  // fields if given (a note's `heading`).
+  function addItem(box, key = 'item-' + box.key, extra = null) {
     const text = (ui.drafts[key] || '').trim();
     if (!text) return;
     delete ui.drafts[key];
-    box.save([...box.items, { id: newItemId(box.kind === 'points' ? 'n-' : 'c-'), text }]);
+    box.save([...box.items, { id: newItemId(box.kind === 'points' ? 'n-' : 'c-'), text, ...extra }]);
     render();
   }
 
@@ -1782,6 +1823,7 @@ table.tasks { width: 100%; border-collapse: collapse; font-size: 15px; }
       const ik = itemKey(c, i);
       const rk = box.key + ':' + ik;
       const text = String(c.text || '');
+      const th = itemThread(box, ik, c, 'ci-' + box.key + '-' + ik, editable);
       if (editable && ui.itemEditing && ui.itemEditing.key === box.key && ui.itemEditing.id === ik) {
         const cancel = () => { ui.itemEditing = null; delete ui.drafts[ek]; delete ui.drafts[ek + '-ticket']; render(); focusItem(box, ik); };
         // Escape cancels the edit only, not the task view around it.
@@ -1804,6 +1846,7 @@ table.tasks { width: 100%; border-collapse: collapse; font-size: 15px; }
             el('button', { type: 'button', class: 'link-btn', onclick: cancel }, 'Cancel'),
             el('button', { type: 'button', class: 'link-btn', id: ek + '-save', disabled: !(ui.drafts[ek] || '').trim(), onclick: () => saveItemEdit(box, ik) }, 'Save'),
           ),
+          threadList({ ...th, tools: false }),
         );
       }
       const tools = !editable ? null : ui.itemRemoving === rk
@@ -1814,14 +1857,142 @@ table.tasks { width: 100%; border-collapse: collapse; font-size: 15px; }
             ui.drafts[ek + '-ticket'] = typeof c.ticket === 'string' ? c.ticket : ''; render();
             const f = $(ek); if (f) f.focus();
           } }, 'Edit'),
+           threadOpener(th, 'Comment on ' + w.one + ': ' + text),
            el('button', { type: 'button', class: 'link-btn', 'aria-label': 'Remove ' + w.one + ': ' + text, onclick: () => { ui.itemRemoving = rk; render(); } }, 'Remove')];
       return el('li', { class: c.done ? 'is-checked' : null },
         el('input', { type: 'checkbox', id: 'chk-' + box.key + '-' + ik, checked: Boolean(c.done), disabled: !editable, 'aria-label': text, onchange: () => tickItem(box, ik) }),
         el('span', { class: 'item' }, text, typeof c.ticket === 'string' && c.ticket.trim() ? topicTicketNode(c.ticket.trim()) : null),
         tools ? el('span', { class: 'item-tools' }, tools) : null,
+        threadList(th),
+        threadForm(th),
       );
     }));
   }
+
+  // Comments on a note or checklist item, and replies to a task's comment: a thread of dated lines under it, oldest first,
+  // each marked ↳. A thread says whose it is: `key` (unique on the page, part of its element ids), `entries`, `update` (gets
+  // a function from the list as it is to the new one, and writes it), `words`, and `tools` (whether its lines show Edit and
+  // Remove). A line is found by its date and text, like a task's comment, so one Claude adds meanwhile stays. One thread on
+  // the page has its box open, or a line being edited or removed, at a time.
+  const threadOf = (v) => (Array.isArray(v) ? v.filter((e) => e && typeof e === 'object') : []);
+  const sameEntry = (a, b) => a.at === b.at && a.text === b.text;
+  // Sets a thread's list on what it's on, or drops the field once the list is empty.
+  const withThread = (o, field, list) => { if (list.length) return { ...o, [field]: list }; const { [field]: gone, ...rest } = o; return rest; };
+  const THREAD_WORDS = {
+    comment: { one: 'comment', many: 'Comments', open: 'Comment', add: 'Add comment', placeholder: 'Add a comment (Shift+Enter for a new line)' },
+    reply: { one: 'reply', many: 'Replies', open: 'Reply', add: 'Add reply', placeholder: 'Write a reply (Shift+Enter for a new line)' },
+  };
+  const clearThread = () => { ui.threadAdding = ui.threadEditing = ui.threadRemoving = null; };
+  const threadBusy = (th) => ui.threadAdding === th.key || Boolean(ui.threadEditing && ui.threadEditing.key === th.key);
+  const focusOn = (id) => { const f = id && $(id); if (f && !f.disabled) f.focus(); };
+  // The comments on a note or checklist item, `c`, in its list `box`.
+  const itemThread = (box, ik, c, key, tools) => ({
+    key, entries: threadOf(c.comments), words: THREAD_WORDS.comment, tools,
+    update: (fn) => changeItem(box, ik, (x) => withThread(x, 'comments', fn(threadOf(x.comments)))),
+  });
+
+  function openThread(th) {
+    clearThread();
+    ui.threadAdding = th.key;
+    render();
+    focusOn('thr-' + th.key);
+  }
+
+  function addToThread(th) {
+    const id = 'thr-' + th.key;
+    const text = (ui.drafts[id] || '').trim();
+    if (!text) return;
+    delete ui.drafts[id];
+    ui.threadAdding = null;
+    th.update((list) => [...list, { at: new Date().toISOString(), text }]);
+    render();
+    focusOn(th.key + '-open');
+  }
+
+  // Editing a line changes its text and keeps its date.
+  function saveThreadEdit(th) {
+    const ed = ui.threadEditing;
+    const id = 'thredit-' + th.key;
+    const text = (ui.drafts[id] || '').trim();
+    if (!ed || !text) return;
+    ui.threadEditing = null;
+    delete ui.drafts[id];
+    if (text !== ed.text) th.update((list) => list.map((e) => (sameEntry(e, ed) ? { ...e, text } : e)));
+    render();
+    focusOn(th.key + '-e' + ed.j);
+  }
+
+  function removeFromThread(th, entry) {
+    ui.threadRemoving = null;
+    th.update((list) => list.filter((e) => !sameEntry(e, entry)));
+    render();
+    focusOn(th.key + '-open');
+  }
+
+  // A thread's lines, or null when it has none: the text, then its date (the full time in its title), then Edit and Remove.
+  function threadList(th) {
+    if (!th.entries.length) return null;
+    const editable = !state.readOnly && th.tools;
+    const w = th.words;
+    const ed = ui.threadEditing && ui.threadEditing.key === th.key ? ui.threadEditing : null;
+    const rm = ui.threadRemoving && ui.threadRemoving.key === th.key ? ui.threadRemoving : null;
+    const mark = () => el('span', { class: 'c-mark', 'aria-hidden': 'true' }, '↳');
+    return el('ul', { class: 'thread', 'aria-label': w.many }, th.entries.map((e, j) => {
+      const text = String(e.text || '');
+      if (editable && ed && sameEntry(ed, e)) {
+        const id = 'thredit-' + th.key;
+        const cancel = () => { ui.threadEditing = null; delete ui.drafts[id]; render(); focusOn(th.key + '-e' + j); };
+        return el('li', { class: 'is-editing' }, mark(),
+          el('div', { class: 'thread-form' },
+            noteArea(id, 'Edit ' + w.one, () => saveThreadEdit(th), cancel),
+            el('div', { class: 'thread-actions' },
+              el('button', { type: 'button', class: 'btn', onclick: cancel }, 'Cancel'),
+              el('button', { type: 'button', class: 'btn btn-primary', id: id + '-save', disabled: !(ui.drafts[id] || '').trim(), onclick: () => saveThreadEdit(th) }, 'Save ' + w.one),
+            ),
+          ),
+        );
+      }
+      const tools = !editable ? null : rm && sameEntry(rm, e)
+        ? [el('span', {}, 'Remove this ' + w.one + '?'),
+           el('button', { type: 'button', class: 'link-btn danger', id: th.key + '-r' + j, onclick: () => removeFromThread(th, e) }, 'Remove'),
+           el('button', { type: 'button', class: 'link-btn', onclick: () => { ui.threadRemoving = null; render(); focusOn(th.key + '-e' + j); } }, 'Keep')]
+        : [el('button', { type: 'button', class: 'link-btn', id: th.key + '-e' + j, 'aria-label': 'Edit ' + w.one + ': ' + text, onclick: () => {
+             clearThread();
+             ui.threadEditing = { key: th.key, at: e.at, text: e.text, j };
+             ui.drafts['thredit-' + th.key] = text;
+             render();
+             const f = $('thredit-' + th.key); if (f) { f.focus(); f.setSelectionRange(f.value.length, f.value.length); }
+           } }, 'Edit'),
+           el('button', { type: 'button', class: 'link-btn', 'aria-label': 'Remove ' + w.one + ': ' + text, onclick: () => {
+             clearThread(); ui.threadRemoving = { key: th.key, at: e.at, text: e.text }; render(); focusOn(th.key + '-r' + j);
+           } }, 'Remove')];
+      return el('li', {}, mark(),
+        el('div', { class: 'c-body' },
+          el('span', { class: 'c-text' }, text),
+          el('span', { class: 'c-when', title: when(e.at) }, stamp(e.at)),
+          tools ? el('span', { class: 'c-tools' }, tools) : null,
+        ),
+      );
+    }));
+  }
+
+  // The box that adds to a thread, while it's open: Enter adds, Shift+Enter starts a new line, Escape cancels.
+  function threadForm(th) {
+    if (state.readOnly || ui.threadAdding !== th.key) return null;
+    const id = 'thr-' + th.key;
+    const w = th.words;
+    const cancel = () => { ui.threadAdding = null; delete ui.drafts[id]; render(); focusOn(th.key + '-open'); };
+    return el('div', { class: 'thread-form thread-add' },
+      noteArea(id, 'New ' + w.one, () => addToThread(th), cancel, w.placeholder),
+      el('div', { class: 'thread-actions' },
+        el('button', { type: 'button', class: 'btn', onclick: cancel }, 'Cancel'),
+        el('button', { type: 'button', class: 'btn btn-primary', id: id + '-save', disabled: !(ui.drafts[id] || '').trim(), onclick: () => addToThread(th) }, w.add),
+      ),
+    );
+  }
+
+  // The button that opens a thread's box: Comment, or Reply.
+  const threadOpener = (th, label) => el('button', { type: 'button', class: 'link-btn', id: th.key + '-open', 'aria-label': label || null, onclick: () => openThread(th) }, th.words.open);
 
   // A box to write a note in, growing with its text: Enter adds or saves it, Shift+Enter starts a new line, Escape cancels.
   function noteArea(id, label, onEnter, onEscape, placeholder) {
@@ -1839,6 +2010,7 @@ table.tasks { width: 100%; border-collapse: collapse; font-size: 15px; }
   function toggleNote(rk, nid) {
     ui.itemOpen = ui.itemOpen === rk ? null : rk;
     ui.itemRemoving = ui.itemEditing = null;
+    clearThread();
     render();
     const n = $(nid); if (n) n.focus();
   }
@@ -1848,7 +2020,8 @@ table.tasks { width: 100%; border-collapse: collapse; font-size: 15px; }
     const n = $(nid); if (n) n.focus();
   }
 
-  // The box that adds a note: to `target()`, or the group picked in `picker` beside its Add note.
+  // The box that adds a note: to `target()`, or the group picked in `picker` beside its Add note. Add heading adds the text
+  // as a heading instead, which the notes after it go under.
   function addNoteRow(target, key, picker) {
     const w = ITEM_WORDS.points;
     return el('div', { class: 'add-note' },
@@ -1856,45 +2029,66 @@ table.tasks { width: 100%; border-collapse: collapse; font-size: 15px; }
       el('div', { class: 'add-row' },
         picker,
         el('button', { type: 'button', class: 'btn btn-primary', onclick: () => addItem(target(), key) }, 'Add note'),
+        el('button', { type: 'button', class: 'btn', id: key + '-heading', onclick: () => addItem(target(), key, { heading: true }) }, 'Add heading'),
       ),
     );
   }
 
-  // A topic's notes in one part: bullet points that may run to a paragraph, or null when there are none. A click on a note
-  // (or Enter on it) opens it, with Edit and Remove right under its text, so they're in reach however wide the pane; Edit
-  // swaps the text for a box with Cancel and Save under it.
+  // Makes a note a heading, or a heading a note again; only `heading` changes.
+  function setHeading(box, ik, nid, on) {
+    changeItem(box, ik, (c) => { if (on) return { ...c, heading: true }; const { heading, ...rest } = c; return rest; });
+    render();
+    focusOn(nid + '-kind');
+  }
+
+  // A topic's notes in one part: bullet points that may run to a paragraph, or null when there are none. A note can be a
+  // heading (`heading: true`), bold with no bullet, and the notes after it, up to the next heading, sit indented under it.
+  // A note's comments are under its text. A click on a note (or Enter on it) opens it, with Edit, Comment and Remove under it,
+  // so they're in reach however wide the pane; Edit swaps the text for a box with Cancel and Save under it.
   function notesList(box) {
     const editable = !state.readOnly;
     const ek = 'itemedit-' + box.key;
     const tp = box.topic ? state.topics.find((x) => x.id === box.topic) : null;
     const others = tp ? partKeys(tp).filter((k) => k !== box.part && partKeys(tp).length > 1) : [];
     const last = box.items.length - 1;
+    let headed = false;
     return !box.items.length ? null : el('ul', {}, box.items.map((c, i) => {
       const ik = itemKey(c, i);
       const rk = box.key + ':' + ik;
       const nid = 'note-' + box.key + '-' + ik;
       const text = String(c.text || '');
-      if (!editable) return el('li', {}, el('div', { class: 'item' }, text));
+      const heading = c.heading === true;
+      const kind = heading ? 'is-heading' : headed ? 'under-heading' : '';
+      if (heading) headed = true;
+      const open = editable && ui.itemOpen === rk;
+      const th = itemThread(box, ik, c, nid, open);
+      if (!editable) return el('li', { class: kind || null }, el('div', { class: 'item' }, text), threadList(th));
       if (ui.itemEditing && ui.itemEditing.key === box.key && ui.itemEditing.id === ik) {
         const cancel = () => { ui.itemEditing = null; delete ui.drafts[ek]; render(); const n = $(nid); if (n) n.focus(); };
-        return el('li', { class: 'is-editing is-open' },
-          noteArea(ek, 'Edit note', () => saveNoteEdit(box, ik, nid), cancel),
+        return el('li', { class: 'is-editing is-open' + (kind ? ' ' + kind : '') },
+          noteArea(ek, heading ? 'Edit heading' : 'Edit note', () => saveNoteEdit(box, ik, nid), cancel),
           el('div', { class: 'note-tools' },
             el('button', { type: 'button', class: 'btn', onclick: cancel }, 'Cancel'),
-            el('button', { type: 'button', class: 'btn btn-primary', id: ek + '-save', disabled: !(ui.drafts[ek] || '').trim(), onclick: () => saveNoteEdit(box, ik, nid) }, 'Save note'),
+            el('button', { type: 'button', class: 'btn btn-primary', id: ek + '-save', disabled: !(ui.drafts[ek] || '').trim(), onclick: () => saveNoteEdit(box, ik, nid) }, heading ? 'Save heading' : 'Save note'),
           ),
+          threadList(th),
         );
       }
-      const open = ui.itemOpen === rk;
-      const tools = !open ? null : ui.itemRemoving === rk
-        ? [el('span', {}, 'Remove this note?'),
+      const one = heading ? 'heading' : 'note';
+      // While its comment box is open, or a comment is being edited, the note's own buttons step aside.
+      const tools = !open || threadBusy(th) ? null : ui.itemRemoving === rk
+        ? [el('span', {}, th.entries.length ? 'Remove this note and its comments?' : 'Remove this ' + one + '?'),
            el('button', { type: 'button', class: 'link-btn danger', id: nid + '-remove', onclick: () => { ui.itemRemoving = ui.itemOpen = null; changeItem(box, ik, () => null); render(); } }, 'Remove'),
            el('button', { type: 'button', class: 'link-btn', onclick: () => { ui.itemRemoving = null; render(); const n = $(nid); if (n) n.focus(); } }, 'Keep')]
         : [el('button', { type: 'button', class: 'link-btn', id: nid + '-edit', onclick: () => {
             ui.itemEditing = { key: box.key, id: ik }; ui.itemRemoving = null; ui.drafts[ek] = text; render();
             const f = $(ek); if (f) { f.focus(); f.setSelectionRange(f.value.length, f.value.length); }
           } }, 'Edit'),
+           heading ? null : threadOpener(th, 'Comment on this note'),
            el('button', { type: 'button', class: 'link-btn', onclick: () => { ui.itemRemoving = rk; render(); const b = $(nid + '-remove'); if (b) b.focus(); } }, 'Remove'),
+           // A heading takes no comments, so only a note without any can become one.
+           heading ? el('button', { type: 'button', class: 'link-btn', id: nid + '-kind', onclick: () => setHeading(box, ik, nid, false) }, 'Make it a note')
+             : th.entries.length ? null : el('button', { type: 'button', class: 'link-btn', id: nid + '-kind', onclick: () => setHeading(box, ik, nid, true) }, 'Make heading'),
            // Without dragging: one place up or down, or to the end of another part's notes.
            box.topic ? el('button', { type: 'button', class: 'link-btn', id: nid + '-up', title: 'Move up', 'aria-label': 'Move up', disabled: i === 0,
              onclick: () => nudgeNote(box, ik, box.part, itemKey(box.items[i - 1], i - 1), nid + '-up') }, '↑') : null,
@@ -1905,8 +2099,8 @@ table.tasks { width: 100%; border-collapse: collapse; font-size: 15px; }
              others.map((k) => el('option', { value: k }, partName(k))),
            ) : null];
       // A click anywhere on the note opens or closes it, except on its buttons and grip; selecting text doesn't.
-      return el('li', { class: 'can-open' + (box.topic ? ' has-grip' : '') + (open ? ' is-open' : ''), 'data-key': ik, onclick: (e) => {
-          if (e.target.closest('button, a, textarea, input, select, .note-tools, .grip')) return;
+      return el('li', { class: 'can-open' + (box.topic ? ' has-grip' : '') + (open ? ' is-open' : '') + (kind ? ' ' + kind : ''), 'data-key': ik, onclick: (e) => {
+          if (e.target.closest('button, a, textarea, input, select, .note-tools, .thread-form, .grip')) return;
           if (window.getSelection && String(window.getSelection())) return;
           toggleNote(rk, nid);
         } },
@@ -1915,6 +2109,8 @@ table.tasks { width: 100%; border-collapse: collapse; font-size: 15px; }
           onkeydown: (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget) { e.preventDefault(); toggleNote(rk, nid); } },
         }, text),
         box.topic ? el('span', { class: 'grip', 'aria-hidden': 'true', title: 'Drag to move', onpointerdown: (e) => startNoteDrag(e, box, ik, text) }, '⋮⋮') : null,
+        threadList(th),
+        open ? threadForm(th) : null,
         tools ? el('div', { class: 'note-tools', id: nid + '-tools' }, tools) : null,
       );
     }));
@@ -2414,10 +2610,10 @@ table.tasks { width: 100%; border-collapse: collapse; font-size: 15px; }
   }
 
   // A topic in the list, with who it's with and how many notes and items it has, its people's parts included.
-  // A topic's notes and checklist items across its parts: "3 notes", "1 of 4 done".
+  // A topic's notes and checklist items across its parts: "3 notes", "1 of 4 done". Headings aren't counted as notes.
   function topicCounts(tp) {
     const parts = [tp, ...Object.keys(peopleOf(tp)).map((mid) => partOf(tp, mid))];
-    const notes = parts.reduce((n, p) => n + itemsIn(p.notes).length, 0);
+    const notes = parts.reduce((n, p) => n + itemsIn(p.notes).filter((c) => c.heading !== true).length, 0);
     const items = parts.flatMap((p) => itemsIn(p.checklist));
     const ticked = items.filter((c) => c.done).length;
     const bits = [];
@@ -2518,7 +2714,9 @@ table.tasks { width: 100%; border-collapse: collapse; font-size: 15px; }
     };
     const name = partName(k);
     const things = check ? 'items' : 'notes';
-    const count = !n ? null : el('span', { class: 'n' }, check ? box.items.filter((c) => c.done).length + '/' + n : String(n));
+    // A heading isn't counted as a note, so a part holding only headings shows no count.
+    const notesN = check ? n : box.items.filter((c) => c.heading !== true).length;
+    const count = !notesN ? null : el('span', { class: 'n' }, check ? box.items.filter((c) => c.done).length + '/' + n : String(notesN));
     const head = !grouped ? null : el('div', { class: 'group-head' + (n ? '' : ' is-empty'), id: gid },
       n ? el('button', {
         type: 'button', class: 'fold', id: gid + '-fold', 'aria-expanded': String(!folded), 'aria-controls': folded ? null : gid + '-list',
@@ -3642,6 +3840,9 @@ table.tasks { width: 100%; border-collapse: collapse; font-size: 15px; }
   const shortDate = (iso) => { const d = iso ? new Date(iso) : null; return d && !isNaN(d) ? d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : ''; };
   const prioWord = (t) => (t.priority === 'high' ? 'High' : t.priority === 'low' ? 'Low' : 'Normal');
   const itemLine = (c, md) => '[' + (c.done ? 'x' : ' ') + '] ' + String(c.text || '').trim() + (c.ticket ? ' (' + (md ? mdLink(String(c.ticket)) : String(c.ticket)) + ')' : '');
+  // A thread's lines (comments on a note or item, replies to a comment), each marked ↳ with its date.
+  const threadText = (e) => '↳ ' + exportStamp(e.at) + ': ' + String(e.text || '').trim();
+  const threadLines = (v) => threadOf(v).map((e) => '  ' + threadText(e));
 
   // A CSV cell: quoted when it holds a comma, quote or line break; one starting with = + - or @ gets a ' first, so a
   // spreadsheet doesn't run it as a formula. A file starts with a byte-order mark, so spreadsheets read it as UTF-8.
@@ -3659,8 +3860,8 @@ table.tasks { width: 100%; border-collapse: collapse; font-size: 15px; }
       return [t.title || '', list, typeLabel(typeOf(t)), prioWord(t), t.someday && !t.today ? 'Someday' : t.today || '',
         t.owner ? memberName(t.owner) : 'Me', namesOf(withOf(t)), t.ticket || '', linksOf(t).join('\n'), t.note || '', t.comment || '',
         exportStamp(t.created), exportStamp(t.doneAt),
-        x.details ? log.map((c) => exportStamp(c.at) + ' ' + String(c.text || '').trim()).join('\n') : log.length || '',
-        x.details ? checks.map((c) => itemLine(c)).join('\n') : checks.length ? checks.filter((c) => c.done).length + ' of ' + checks.length + ' done' : ''];
+        x.details ? log.flatMap((c) => [exportStamp(c.at) + ' ' + String(c.text || '').trim(), ...threadLines(c.replies)]).join('\n') : log.length || '',
+        x.details ? checks.flatMap((c) => [itemLine(c), ...threadLines(c.comments)]).join('\n') : checks.length ? checks.filter((c) => c.done).length + ' of ' + checks.length + ' done' : ''];
     }));
     return csvOf([head, ...rows]);
   }
@@ -3671,6 +3872,7 @@ table.tasks { width: 100%; border-collapse: collapse; font-size: 15px; }
   const bullet = (text, depth = 0) => '  '.repeat(depth) + '- ' + String(text).trim().replace(/\r?\n/g, '\n' + '  '.repeat(depth + 1));
   const mdBold = (s) => '**' + String(s || '(untitled)').trim().replace(/([\\`*_[\]])/g, '\\$1') + '**';
   const mdLink = (line) => { const m = line.match(/^(.*?)\s*(https?:\/\/\S+)$/i); return m ? '[' + (m[1].trim() || refLabel(m[2])) + '](' + m[2] + ')' : line; };
+  const threadMd = (v, depth) => threadOf(v).map((e) => bullet(threadText(e), depth));
   function taskMd(t, details, today) {
     const done = t.status === 'done';
     const bits = [typeLabel(typeOf(t))];
@@ -3685,11 +3887,12 @@ table.tasks { width: 100%; border-collapse: collapse; font-size: 15px; }
     const sub = [];
     if (!done && t.note) sub.push('Note: ' + t.note);
     sub.push(...linksOf(t).map(mdLink));
+    const out = [bullet(line), ...sub.map((s) => bullet(s, 1))];
     if (details) {
-      sub.push(...checklistOf(t).map((c) => itemLine(c, true)));
-      sub.push(...logOf(t).map((c) => exportStamp(c.at) + ': ' + String(c.text || '').trim()));
+      for (const c of checklistOf(t)) out.push(bullet(itemLine(c, true), 1), ...threadMd(c.comments, 2));
+      for (const c of logOf(t)) out.push(bullet(exportStamp(c.at) + ': ' + String(c.text || '').trim(), 1), ...threadMd(c.replies, 2));
     }
-    return [bullet(line), ...sub.map((s) => bullet(s, 1))].join('\n');
+    return out.join('\n');
   }
   function tasksMd(x, level, details) {
     const h = '#'.repeat(level);
@@ -3698,7 +3901,8 @@ table.tasks { width: 100%; border-collapse: collapse; font-size: 15px; }
       .flatMap(([, list, items]) => [h + ' ' + list + ' (' + items.length + ')', '', ...items.map((t) => taskMd(t, details, today)), '']);
   }
   // A topic: who it's with, its overview, tickets and links, then its checklist and notes, each part under its name once
-  // there's more than Main. A topic exported on its own has its name as the file's heading instead of its own.
+  // there's more than Main, with each item's or note's comments under it and a note that's a heading as a bold line of its
+  // own. A topic exported on its own has its name as the file's heading instead of its own.
   function topicMd(tp, level, named = true) {
     const h = '#'.repeat(level);
     const out = named ? [h + ' ' + String(tp.title || '(untitled)').trim(), ''] : [];
@@ -3718,7 +3922,11 @@ table.tasks { width: 100%; border-collapse: collapse; font-size: 15px; }
       const named = filled.length > 1 || filled[0][0] !== 'main';
       for (const [k, items] of filled) {
         if (named) out.push(h + '## ' + partName(k), '');
-        out.push(...items.map((c) => bullet(line(c))), '');
+        for (const c of items) {
+          if (title === 'Notes' && c.heading === true) out.push('', mdBold(c.text), '');
+          else out.push(bullet(line(c)), ...threadMd(c.comments, 1));
+        }
+        out.push('');
       }
     }
     return out;
