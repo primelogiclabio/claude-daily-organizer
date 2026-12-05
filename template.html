@@ -1,5 +1,5 @@
 <title>Daily Organizer</title>
-<meta name="daily-organizer-version" content="0.27.0">
+<meta name="daily-organizer-version" content="0.27.1">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -333,6 +333,7 @@ dialog.export { width: min(640px, calc(100vw - 32px)); }
 .export-msg { flex: 1 1 14em; margin: 0; font-size: 14px; color: var(--muted); }
 .export-body textarea { display: block; width: 100%; min-height: 10em; box-sizing: border-box; padding: 6px 8px; border: 1px solid var(--line); border-radius: 5px; background: var(--surface); color: var(--ink); font-family: var(--font-mono); font-size: 13px; resize: vertical; }
 @media (max-width: 700px) {
+  dialog.export { width: 100vw; }
   .export-body { padding: 12px max(14px, env(safe-area-inset-right, 0px)) max(20px, env(safe-area-inset-bottom, 0px)) max(14px, env(safe-area-inset-left, 0px)); }
 }
 
