@@ -1,5 +1,5 @@
 <title>Daily Organizer</title>
-<meta name="daily-organizer-version" content="0.26.0">
+<meta name="daily-organizer-version" content="0.27.0">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -334,6 +334,30 @@ dialog.export { width: min(640px, calc(100vw - 32px)); }
 .export-body textarea { display: block; width: 100%; min-height: 10em; box-sizing: border-box; padding: 6px 8px; border: 1px solid var(--line); border-radius: 5px; background: var(--surface); color: var(--ink); font-family: var(--font-mono); font-size: 13px; resize: vertical; }
 @media (max-width: 700px) {
   .export-body { padding: 12px max(14px, env(safe-area-inset-right, 0px)) max(20px, env(safe-area-inset-bottom, 0px)) max(14px, env(safe-area-inset-left, 0px)); }
+}
+
+/* What you missed: a short dialog of what's carried over, opened on a day's first load, its rows scrolling between the head
+   and Got it. On a phone it fills the screen, as the task view does. */
+dialog.missed { width: min(560px, calc(100vw - 32px)); }
+dialog.missed[open] { grid-template-rows: auto minmax(0, 1fr) auto; }
+.missed-sub { margin: 0; font-size: 15px; color: var(--muted); }
+.missed-body { display: grid; gap: 18px; align-content: start; min-width: 0; padding: 16px 20px; overflow-y: auto; overscroll-behavior: contain; }
+.missed-sec { display: grid; gap: 8px; min-width: 0; }
+.missed-sec-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; }
+.missed-sec h3 { margin: 0; font-size: 15px; font-weight: 600; color: var(--ink); }
+.missed-list { margin: 0; padding: 0; list-style: none; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.missed-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; min-width: 0; padding: 10px 12px; }
+.missed-row + .missed-row { border-top: 1px solid var(--line); }
+.missed-main { display: grid; gap: 4px; flex: 1 1 16em; min-width: 0; }
+.missed-acts { display: flex; gap: 6px; margin-left: auto; }
+.missed .title-btn::before { content: none; }
+.missed .topic-open:hover .title, .missed .topic-open:focus-visible .title { text-decoration: underline; }
+.missed-done { margin: 0; font-size: 16px; color: var(--muted); }
+.missed-foot { display: flex; justify-content: flex-end; padding: 12px 20px; border-top: 1px solid var(--line); background: var(--surface); }
+@media (max-width: 700px) {
+  dialog.missed { width: 100vw; }
+  .missed-body { padding: 12px max(14px, env(safe-area-inset-right, 0px)) 16px max(14px, env(safe-area-inset-left, 0px)); }
+  .missed-foot { padding: 10px max(14px, env(safe-area-inset-right, 0px)) max(12px, env(safe-area-inset-bottom, 0px)) max(14px, env(safe-area-inset-left, 0px)); }
 }
 
 /* The Topics screen: topics down the left; the picked topic's name and people across the top, then its checklist in the middle
@@ -1036,12 +1060,13 @@ table.tasks { width: 100%; border-collapse: collapse; font-size: 15px; }
 
 <dialog id="task-view" class="view" aria-labelledby="view-title"></dialog>
 <dialog id="export-view" class="view export" aria-labelledby="export-title"></dialog>
+<dialog id="missed-view" class="view missed" aria-labelledby="missed-title" aria-describedby="missed-sub"></dialog>
 
 <script>
 (() => {
   const $ = (id) => document.getElementById(id);
-  const state = { tasks: [], days: [], settings: {}, team: [], types: [], jira: [], topics: [], stickies: [], teamLoaded: false, typesLoaded: false, settingsLoaded: false, jiraLoaded: false, confirmed: false, slow: false, error: '', note: '', readOnly: false, closed: false };
-  const ui = { completing: null, removing: null, editing: null, clearing: false, drafts: {}, open: new Set(), view: null, logRemoving: null, logEditing: null, itemEditing: null, itemRemoving: null, itemOpen: null, threadAdding: null, threadEditing: null, threadRemoving: null, screen: 'tasks', topicSel: null, topicFolded: new Set(), topicAddTo: {}, topicPicked: false, topicEditing: null, topicRemoving: null, layout: 'list', tab: 'today', filter: 'all', day: null, addWith: null, addDay: null, addType: null, addStatus: null, addPriority: null, person: null, withOpen: null, topicSettings: false, teamRemoving: null, typeEditing: null, typeRemoving: null, noChecklist: new Set(), stickyEditing: null, stickyRemoving: null, stickyMove: null, stickyMsg: null, fromSticky: null };
+  const state = { tasks: [], days: [], settings: {}, team: [], types: [], jira: [], topics: [], stickies: [], teamLoaded: false, typesLoaded: false, settingsLoaded: false, jiraLoaded: false, topicsLoaded: false, confirmed: false, slow: false, error: '', note: '', readOnly: false, closed: false };
+  const ui = { completing: null, removing: null, editing: null, clearing: false, drafts: {}, open: new Set(), view: null, logRemoving: null, logEditing: null, itemEditing: null, itemRemoving: null, itemOpen: null, threadAdding: null, threadEditing: null, threadRemoving: null, screen: 'tasks', topicSel: null, topicFolded: new Set(), topicAddTo: {}, topicPicked: false, topicEditing: null, topicRemoving: null, layout: 'list', tab: 'today', filter: 'all', day: null, addWith: null, addDay: null, addType: null, addStatus: null, addPriority: null, person: null, withOpen: null, topicSettings: false, teamRemoving: null, typeEditing: null, typeRemoving: null, noChecklist: new Set(), stickyEditing: null, stickyRemoving: null, stickyMove: null, stickyMsg: null, fromSticky: null, missed: null };
   const chains = new Map();
   // The built-in types: id, label, the priority a new task of the type starts at, whether it has a tab of its own and
   // whether it starts off (GitHub and Jira wait to be turned on). The user's own are rows in types/<id>; a row with a
@@ -4143,6 +4168,167 @@ table.tasks { width: 100%; border-collapse: collapse; font-size: 15px; }
     dlg.addEventListener('close', () => { if (ui.exp) closeExport(); });
   }
 
+  // What you missed: the first time the page loads on a day, on this device, a dialog lists what was planned for a day gone
+  // by and isn't done: the user's own open tasks (Carried over's, in its order) and the topics still holding such a day. A row
+  // can be planned for today, and a topic marked covered, one write each; the dialog itself writes nothing. It waits until
+  // tasks, days and topics have loaded, and doesn't open over the task view or Export, or when nothing was missed. The day it
+  // last opened is kept on the device (`organizer-missed-day`); with storage blocked it opens on each load.
+  function missedLists(today) {
+    const byDay = (a, b) => topicDay(a).localeCompare(topicDay(b)) || String(a.title || '').localeCompare(String(b.title || ''));
+    return {
+      tasks: partition(state.tasks.filter((t) => !t.owner), today, today).carried,
+      topics: state.topics.filter((tp) => topicDay(tp) && topicDay(tp) < today).sort(byDay),
+    };
+  }
+  let missedChecked = null;
+  function checkMissed() {
+    if (state.closed || !state.confirmed || state.slow || !state.topicsLoaded || (state.error && !state.readOnly)) return;
+    const today = dayKey();
+    if (missedChecked === today) return;
+    const remember = () => { try { localStorage.setItem('organizer-missed-day', today); } catch (e) { /* not kept: it opens on each load */ } };
+    // Left open past midnight, it lists the new day's, which then counts as shown for that day.
+    if (ui.missed) { missedChecked = today; remember(); return; }
+    if (ui.view || ui.exp) return;
+    missedChecked = today;
+    let seen = null;
+    try { seen = localStorage.getItem('organizer-missed-day'); } catch (e) { /* not kept */ }
+    if (seen === today) return;
+    const m = missedLists(today);
+    if (!m.tasks.length && !m.topics.length) return;
+    remember();
+    const a = document.activeElement;
+    ui.missed = { opener: a && a.id ? a.id : null, focusTo: 'missed-ok', after: null };
+  }
+  function closeMissed() {
+    const m = ui.missed;
+    if (!m) return;
+    ui.missed = null;
+    render();
+    const b = m.opener && $(m.opener);
+    if (b) b.focus();
+  }
+  // A row's button. Once its write takes the row off, the focus goes on to the button that took its place, the last row's, or Got it.
+  function missedAct(list, index, id, act) {
+    if (!ui.missed) return;
+    ui.missed.after = { list, index, id };
+    act();
+  }
+  // Show on Today: the Tasks screen's list for today, scrolled to Carried over.
+  function missedShowToday() {
+    ui.missed = null;
+    ui.screen = 'tasks';
+    try { localStorage.setItem('organizer-screen', 'tasks'); } catch (e) { /* not remembered, still switches */ }
+    ui.day = dayKey();
+    pickTab('today');
+    const b = $('show-today'); if (b) b.focus({ preventScroll: true });
+    const s = $('sec-carry'); if (s && !s.hidden) s.scrollIntoView({ block: 'start' });
+  }
+  function missedOpenTopic(id) {
+    ui.missed = null;
+    openTopic(id);
+  }
+  function renderMissed() {
+    const dlg = $('missed-view');
+    const m = ui.missed && !state.closed ? ui.missed : null;
+    if (!m) {
+      ui.missed = null;
+      if (dlg.open) dlg.close();
+      dlg.replaceChildren();
+      return;
+    }
+    const today = dayKey();
+    const { tasks, topics } = missedLists(today);
+    const editable = !state.readOnly;
+    const a = m.after;
+    if (a && !(a.list === 'tasks' ? tasks : topics).some((x) => x.id === a.id)) {
+      m.after = null;
+      const order = [...tasks.map((t) => 'missed-today-' + t.id), ...topics.map((tp) => 'missed-ttoday-' + tp.id)];
+      const at = (a.list === 'tasks' ? 0 : tasks.length) + a.index;
+      m.focusTo = (editable && order[Math.min(at, order.length - 1)]) || 'missed-ok';
+    } else if (a && state.error) {
+      // The write failed and the row stays; on a page that's just turned read-only its buttons are gone, so the focus goes to Got it.
+      m.after = null;
+      if (!editable) m.focusTo = 'missed-ok';
+    }
+    const taskRow = (t, i) => el('li', { class: 'missed-row', id: 'missed-t-' + t.id },
+      el('div', { class: 'missed-main' },
+        el('div', { class: 'title-line' },
+          el('span', { class: 'title' }, t.title || '(untitled)'),
+          typeTag(typeOf(t)), prioChip(t), withChip(t), carryChip(t),
+          t.status === 'waiting' ? el('span', { class: 'owner' }, 'waiting') : null,
+        ),
+        t.note ? el('div', { class: 'note' }, t.note) : null,
+      ),
+      editable ? el('div', { class: 'missed-acts' },
+        el('button', {
+          type: 'button', class: 'btn', id: 'missed-today-' + t.id, 'aria-label': 'Plan for today: ' + (t.title || 'task'), title: 'Plan it for today',
+          onclick: () => missedAct('tasks', i, t.id, () => planFor(t, today)),
+        }, 'Today'),
+      ) : null,
+    );
+    const topicRow = (tp, i) => el('li', { class: 'missed-row', id: 'missed-p-' + tp.id },
+      el('div', { class: 'missed-main' },
+        el('div', { class: 'title-line' },
+          el('button', { type: 'button', class: 'title-btn topic-open', id: 'missed-open-' + tp.id, title: 'Open this topic', onclick: () => missedOpenTopic(tp.id) },
+            el('span', { class: 'title' }, tp.title || '(untitled)')),
+          withChip(tp), topicDayChip(tp, today),
+        ),
+      ),
+      editable ? el('div', { class: 'missed-acts' },
+        el('button', {
+          type: 'button', class: 'btn', id: 'missed-ttoday-' + tp.id, 'aria-label': 'Plan for today: ' + (tp.title || 'topic'), title: 'Plan to cover it today',
+          onclick: () => missedAct('topics', i, tp.id, () => planTopic(tp, today)),
+        }, 'Today'),
+        el('button', {
+          type: 'button', class: 'btn', id: 'missed-tcover-' + tp.id, 'aria-label': 'Covered: ' + (tp.title || 'topic'), title: 'Covered it: takes it off its day',
+          onclick: () => missedAct('topics', i, tp.id, () => coverTopic(tp)),
+        }, 'Covered'),
+      ) : null,
+    );
+    const many = (n, one, more) => n + ' ' + (n === 1 ? one : more);
+    dlg.replaceChildren(
+      el('div', { class: 'view-head' },
+        el('div', { class: 'view-title-row' },
+          el('h2', { class: 'view-title', id: 'missed-title' }, 'What you missed'),
+          el('button', { type: 'button', class: 'icon-btn view-close', id: 'missed-close', 'aria-label': 'Close', title: 'Close (Esc)', onclick: closeMissed }, '×'),
+        ),
+        el('p', { class: 'missed-sub', id: 'missed-sub' }, 'Planned for an earlier day and not done yet.'),
+      ),
+      el('div', { class: 'missed-body' },
+        tasks.length ? el('section', { class: 'missed-sec', 'aria-labelledby': 'missed-h-tasks' },
+          el('div', { class: 'missed-sec-head' },
+            el('h3', { id: 'missed-h-tasks' }, many(tasks.length, 'task', 'tasks') + ' carried over'),
+            el('button', { type: 'button', class: 'link-btn', id: 'missed-show', onclick: missedShowToday }, 'Show on Today'),
+          ),
+          el('ul', { class: 'missed-list' }, tasks.map(taskRow)),
+        ) : null,
+        topics.length ? el('section', { class: 'missed-sec', 'aria-labelledby': 'missed-h-topics' },
+          el('div', { class: 'missed-sec-head' },
+            el('h3', { id: 'missed-h-topics' }, many(topics.length, 'topic', 'topics') + ' missed'),
+          ),
+          el('ul', { class: 'missed-list' }, topics.map(topicRow)),
+        ) : null,
+        !tasks.length && !topics.length ? el('p', { class: 'missed-done', id: 'missed-done' }, 'All caught up.') : null,
+      ),
+      el('div', { class: 'missed-foot' },
+        el('button', { type: 'button', class: 'btn btn-primary', id: 'missed-ok', onclick: closeMissed }, 'Got it'),
+      ),
+    );
+    if (!dlg.open) { try { dlg.showModal(); } catch (e) { dlg.show(); } }
+  }
+  // What you missed closes as Export does: × or Got it, Escape, or a click on the dimmed page around it.
+  {
+    const dlg = $('missed-view');
+    const outside = (e) => {
+      const r = dlg.getBoundingClientRect();
+      return e.target === dlg && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom);
+    };
+    let downOutside = false;
+    dlg.addEventListener('pointerdown', (e) => { downOutside = outside(e); });
+    dlg.addEventListener('click', (e) => { if (downOutside && outside(e)) closeMissed(); downOutside = false; });
+    dlg.addEventListener('close', () => { if (ui.missed) closeMissed(); });
+  }
+
   // Tasks sorted into the lists the page shows, with `sel` the day shown: planned for it, carried over from a day gone by,
   // Up Next, Waiting On, Upcoming (planned for another day), Ideas, each type tab, and Done. The lists and Export both use it,
   // so an exported list holds what the page lists (Export's Done adds the tasks done on the day shown).
@@ -4322,6 +4508,8 @@ table.tasks { width: 100%; border-collapse: collapse; font-size: 15px; }
     if (!ui.settingsTyped && document.activeElement !== ticketInput) ticketInput.value = state.settings.ticketUrl || '';
     renderTaskView();
     renderExport();
+    checkMissed();
+    renderMissed();
 
     if (active) {
       const f = $(active);
@@ -4330,6 +4518,8 @@ table.tasks { width: 100%; border-collapse: collapse; font-size: 15px; }
         if (typeof f.value === 'string' && f.setSelectionRange) { try { f.setSelectionRange(f.value.length, f.value.length); } catch (e) { /* not a text field */ } }
       }
     }
+    // What you missed moves the focus once it's drawn: to Got it as it opens, and on to the next row as one comes off.
+    if (ui.missed && ui.missed.focusTo) { focusOn(ui.missed.focusTo); ui.missed.focusTo = null; }
   }
 
   $('add').addEventListener('submit', (e) => {
@@ -4620,8 +4810,9 @@ table.tasks { width: 100%; border-collapse: collapse; font-size: 15px; }
     // Topics are optional too: if they can't load, the Topics screen just shows none.
     db.collection('topics').onSnapshot((snap) => {
       state.topics = snap.docs.map((d) => ({ ...d.data(), id: d.id }));
+      if (!snap.metadata.fromCache) state.topicsLoaded = true;
       render();
-    }, () => {});
+    }, () => { state.topicsLoaded = true; render(); });
     // Sticky notes are optional too: if they can't load, the Stickies screen just shows none.
     db.collection('stickies').onSnapshot((snap) => {
       state.stickies = snap.docs.map((d) => ({ ...d.data(), id: d.id }));

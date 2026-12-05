@@ -290,18 +290,19 @@ small "★ Tue" marker. Claude can plan ahead too ("plan tomorrow", "plan
 Monday", "push the DNS task to tomorrow"), and offers to plan tomorrow when
 you wrap up a day.
 
-### Morning reminder
+### What you missed
 
-The page can't notify you on its own, but the Claude desktop app can. Ask
-"remind me each morning what I missed" in a Claude Code session in the desktop
-app, and Claude sets up a scheduled task (weekdays at 8:00 unless you pick
-another time). Each morning it checks your organizer and, when tasks carried
-over or topics were missed, sends a desktop notification listing them, such
-as "Daily organizer: 3 carried over (Fix DNS, Send notes…), 1 topic missed
-(Q4 planning)". A morning with nothing missed passes quietly. It only reads;
-it changes nothing. It runs while the desktop app is open, and a run missed
-while the app was closed happens when it next opens. Ask to change the time
-or "stop the morning reminder" to turn it off.
+The first time you open the organizer each day, on each device, **What you
+missed** opens over the page if anything was: your tasks planned for an
+earlier day and not done, and topics you planned to cover and didn't. Each
+task has **Today** to plan it for today, and each topic **Today** and
+**Covered**; a topic's name opens it, and **Show on Today** takes you to
+**Carried over**. **Got it** closes it until the next day. On a day with
+nothing missed it doesn't open.
+
+It replaces the morning reminder from 0.25.0, a scheduled task whose
+notifications didn't reliably arrive. If you set one up, ask Claude to "stop
+the morning reminder".
 
 ## Jira flags
 
@@ -366,7 +367,7 @@ an artifact link, has no database.
 
 | Where | Works? |
 | --- | --- |
-| Claude Code CLI, desktop Code tab, VS Code | ✔ full: starts the organizer, changes tasks, plans and wraps up your day; the morning reminder needs the desktop app |
+| Claude Code CLI, desktop Code tab, VS Code | ✔ full: starts the organizer, changes tasks, plans and wraps up your day |
 | The organizer page, wherever you open it (web, desktop, mobile) | ✔ add, edit, star, finish and remove tasks, add status notes, comments and checklist items, keep topics with notes and checklists |
 | claude.ai Chat | ✔ reads and changes your organizer's tasks: add, update, finish, plan and wrap up from a chat (type `/daily-organizer` or ask by name). Starting a new organizer or updating its page from a chat isn't tested yet |
 | Cowork, mobile chat | not tested yet. Where Claude has the artifact tools it works as in Chat; where it doesn't, it says it can't reach the organizer, and the page still works |
