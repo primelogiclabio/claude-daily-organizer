@@ -198,6 +198,11 @@ on Q4 planning: …", "what's left on Q4 planning?", "cover Q4 planning on
 Monday", "we covered Q4 planning". Plan-my-day and wrap-up take in topics
 planned for a day and leave the rest out unless you ask.
 
+In Claude Code, "create a topic from this project" makes a topic of the
+project you're in: from its `PROGRESS.md` (Current focus and Next as
+checklist items, the Parking lot as notes) or, without one, its README.
+Claude shows the topic first and writes it once you say yes.
+
 ## Sticky notes
 
 **Stickies**, the third screen on the header's switch, is for anything you
@@ -237,6 +242,26 @@ picked), where you choose:
 
 **Download** saves the file once you confirm it; **Copy** puts it on the
 clipboard instead. Export only reads, so nothing in your organizer changes.
+
+## Import
+
+**Import** sits beside each Export, and **Import a list** under the Topics
+screen's New topic box. Paste a list into it, or choose or drop a text,
+Markdown or CSV file, and pick where it goes:
+
+- **Tasks**: into Up Next or Waiting On, for a day or none, as a type. A
+  ticked box (`- [x]`) comes in done.
+- **Topic**: a new topic, named from the list's `#` heading or the file, or
+  the one picked, in Main or a person's part. **As written** puts checkboxes
+  in the checklist and the rest in the notes, `#` headings as headings; or
+  all of it goes in as checklist items, or as notes.
+- **Stickies**: a card for each paragraph or bullet.
+
+Plain lines, Markdown bullets, numbered lists and checkboxes, and CSV with a
+header row all work, and a CSV or Markdown file from Export comes back with
+its fields, ticks and comments. A preview shows what it will add, and what
+it leaves out, before anything is written. Import only adds, up to 200 at a
+time; Export's JSON backups can't be imported yet.
 
 ## Team
 
