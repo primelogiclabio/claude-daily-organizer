@@ -1,10 +1,11 @@
 {
   "name": "daily-organizer",
-  "version": "0.28.0",
+  "version": "0.28.1",
   "license": "MIT",
   "author": { "name": "prime" },
   "description": "A Claude skill that keeps your personal daily organizer on claude.ai: Today, Up Next, Waiting On and Done lists that you and Claude both update, with a morning plan and an end-of-day summary.",
   "homepage": "https://github.com/primelogiclabio/claude-daily-organizer",
   "repository": "https://github.com/primelogiclabio/claude-daily-organizer",
-  "skills": ["./"]
+  "skills": ["./"],
+  "dependencies": ["skill-buddy"]
 }
