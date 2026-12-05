@@ -23,7 +23,8 @@ All and Jira integration can be hidden under **Settings › Lists**.
 **Upcoming** holds tasks planned for later days; tasks you've set aside with no
 day sit at the end of Up Next, marked someday. Unfinished tasks from earlier days show
 as **Carried over** under Today, marked "from Oct 9 · 23 days"; give one a new
-day with **Edit**.
+day with **Edit**. Topics you plan to cover show under the day's tasks too, and
+ones you missed under **Carried over** (see Topics).
 
 The header shows today in four figures (open today, carried over, to chase,
 done today) and a bar for how much of today's plan is done. It stays at the
@@ -167,12 +168,21 @@ notes go under the checklist; on a phone you see the list, then the topic
 you tap, with **‹ All topics** to go back. Each device remembers the screen
 and the topic.
 
+To cover a topic on a given day, star it: **☆ Cover today** beside its name
+plans it for today (Claude can plan it for another day), and it shows on the
+Tasks screen under the day's tasks. Once you've been through it, **Covered**
+takes it off the day. A topic you didn't get to shows under **Carried over**,
+marked "from Dec 3 · 1 day", counts in the Carried over figure, and stays there
+until it's covered or planned again. The topic list marks each one planned,
+carried over or covered today.
+
 Claude keeps the same notes and checklists: "start a topic for Q4
 planning", "the Q4 topic is about …", "link OPS-142 and Salesforce case
 00012345 to Q4 planning", "add a note to Q4 planning: …", "add 'book the room' and 'send
 the agenda' to its checklist", "tick off book the room", "add to Sam's notes
-on Q4 planning: …", "what's left on Q4 planning?". Plan-my-day and wrap-up
-leave topics out unless you ask.
+on Q4 planning: …", "what's left on Q4 planning?", "cover Q4 planning on
+Monday", "we covered Q4 planning". Plan-my-day and wrap-up take in topics
+planned for a day and leave the rest out unless you ask.
 
 ## Sticky notes
 
@@ -249,12 +259,14 @@ with each person.
 ## Planning your day
 
 - **"Plan my day."** Claude looks at what's open, high-priority tasks first,
-  what was planned yesterday and didn't get done, and follow-ups that have
-  waited 3 days or more. It proposes 3 to 5 tasks for today and puts them
-  under **Today** once you agree.
+  what was planned yesterday and didn't get done (topics too), and follow-ups
+  that have waited 3 days or more. It proposes 3 to 5 tasks for today and puts
+  them under **Today** once you agree.
 - **"Wrap up my day."** Claude summarizes what got done (with the completion
-  comments), what carries over and what's waiting, asks whether anything else
-  got done, and saves the summary to the **Days** log.
+  comments), the topics you covered, what carries over and what's waiting, asks
+  whether anything else got done, and saves the summary to the **Days** log.
+- **"What did I miss?"** Claude lists the tasks and topics carried over from
+  earlier days.
 
 You can also plan by hand, and ahead. The **Day** filter's **Today |
 Tomorrow** tabs, and the day picker beside them for any of the next seven
@@ -263,6 +275,19 @@ for that day. A task planned for another day goes under **Upcoming** with a
 small "★ Tue" marker. Claude can plan ahead too ("plan tomorrow", "plan
 Monday", "push the DNS task to tomorrow"), and offers to plan tomorrow when
 you wrap up a day.
+
+### Morning reminder
+
+The page can't notify you on its own, but the Claude desktop app can. Ask
+"remind me each morning what I missed" in a Claude Code session in the desktop
+app, and Claude sets up a scheduled task (weekdays at 8:00 unless you pick
+another time). Each morning it checks your organizer and, when tasks carried
+over or topics were missed, sends a desktop notification listing them, such
+as "Daily organizer: 3 carried over (Fix DNS, Send notes…), 1 topic missed
+(Q4 planning)". A morning with nothing missed passes quietly. It only reads;
+it changes nothing. It runs while the desktop app is open, and a run missed
+while the app was closed happens when it next opens. Ask to change the time
+or "stop the morning reminder" to turn it off.
 
 ## Jira flags
 
@@ -327,7 +352,7 @@ an artifact link, has no database.
 
 | Where | Works? |
 | --- | --- |
-| Claude Code CLI, desktop Code tab, VS Code | ✔ full: starts the organizer, changes tasks, plans and wraps up your day |
+| Claude Code CLI, desktop Code tab, VS Code | ✔ full: starts the organizer, changes tasks, plans and wraps up your day; the morning reminder needs the desktop app |
 | The organizer page, wherever you open it (web, desktop, mobile) | ✔ add, edit, star, finish and remove tasks, add status notes, comments and checklist items, keep topics with notes and checklists |
 | claude.ai Chat | ✔ reads and changes your organizer's tasks: add, update, finish, plan and wrap up from a chat (type `/daily-organizer` or ask by name). Starting a new organizer or updating its page from a chat isn't tested yet |
 | Cowork, mobile chat | not tested yet. Where Claude has the artifact tools it works as in Chat; where it doesn't, it says it can't reach the organizer, and the page still works |

@@ -1,12 +1,12 @@
 <title>Daily Organizer</title>
-<meta name="daily-organizer-version" content="0.24.1">
+<meta name="daily-organizer-version" content="0.25.0">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
 <style>
 /* Layout: the page takes the window's width. The dated header has today's figures, the plan bar and a Tasks | Topics switch.
-   Tasks: the lists in a pane down the left (Today with what's carried over, Up Next, Waiting On, Upcoming, Someday, Ideas, People with each team member under it, Jira flags and Done, or All of them stacked),
+   Tasks: the lists in a pane down the left (Today with the topics to cover and what's carried over, Up Next, Waiting On, Upcoming, Someday, Ideas, People with each team member under it, Jira flags and Done, or All of them stacked),
    and beside it the day and people filters, a 1:1 agenda when one person is picked, the add box (folded until clicked), the list shown, the day log and settings.
    On a phone the pane becomes tabs right above the list. Topics: topics down the left; the picked one's name and people across the top,
    then a row for each part shown, the topic's own (Main) and each person's on it: its checklist in the middle and its notes on the right. */
@@ -122,6 +122,7 @@ html { scroll-padding-top: calc(var(--head-top, 0px) + var(--head-h, 0px) + 8px)
 #filter, #day { font-size: 14px; padding: 5px 8px; }
 .plan-chip, .carry-chip { font-size: 13px; color: var(--today); white-space: nowrap; }
 .carry-chip { font-weight: 500; }
+.covered-chip { font-size: 13px; color: var(--done); white-space: nowrap; }
 .tasks .plan-chip, .tasks .carry-chip, .tasks .with-chip, .tasks .via { margin-left: 6px; }
 .tasks .via { font-size: 13px; color: var(--muted); white-space: nowrap; }
 .owner { font-size: 13px; font-weight: 500; color: var(--person); white-space: nowrap; }
@@ -163,6 +164,14 @@ h2 .n { font-family: var(--font-mono); font-weight: 400; margin-left: 6px; font-
 #sec-today .list { border-top-color: var(--today); }
 #sec-with .list { border-top-color: var(--discussion); }
 #sec-carry .list { border-top-color: var(--today); }
+/* Topics planned for the day shown, or carried over, listed under its tasks; under a task list they share its top line. */
+#sec-today .list:not([hidden]) ~ .topic-day-list, #sec-today .table-wrap:not([hidden]) + .topic-day-list,
+#sec-carry .list:not([hidden]) ~ .topic-day-list, #sec-carry .table-wrap:not([hidden]) + .topic-day-list { border-top: 0; }
+#lists .topic-day-list .task { cursor: auto; }
+#lists .tday-mark { width: 18px; }
+#lists .title-btn.topic-open::before { content: ""; }
+.tag-topic { color: var(--muted); }
+.topic-star[aria-pressed="true"] { color: var(--today); }
 .task { display: grid; grid-template-columns: auto 1fr auto; gap: 4px 12px; padding: 10px 8px; border-bottom: 1px solid var(--line); align-items: start; cursor: pointer; }
 /* Rows light up under the pointer and stay tinted while open; a click opens a row's details. Panels inside a row keep the normal cursor. */
 .task.is-open, .tasks tr.is-open td { background: color-mix(in srgb, var(--accent) 5%, transparent); }
@@ -863,6 +872,7 @@ table.tasks { width: 100%; border-collapse: collapse; font-size: 15px; }
           </div>
           <ul class="list" id="list-today"></ul>
           <div class="table-wrap" id="table-today" hidden></div>
+          <ul class="list topic-day-list" id="tlist-today" aria-label="Topics to cover" hidden></ul>
           <p class="empty" id="empty-today">Nothing planned for today. Star a task to add it, or ask Claude to plan your day.</p>
         </section>
 
@@ -870,6 +880,7 @@ table.tasks { width: 100%; border-collapse: collapse; font-size: 15px; }
           <div class="section-head"><h2 id="h-carry">Carried over<span class="n" id="n-carry"></span></h2></div>
           <ul class="list" id="list-carry"></ul>
           <div class="table-wrap" id="table-carry" hidden></div>
+          <ul class="list topic-day-list" id="tlist-carry" aria-label="Topics carried over" hidden></ul>
         </section>
 
         <section id="sec-next" class="panel" aria-labelledby="h-next">
@@ -2046,6 +2057,20 @@ table.tasks { width: 100%; border-collapse: collapse; font-size: 15px; }
   // `{ <member id>: { notes, checklist } }`. The checklist and the notes each show every part as a group of its own.
   const topicRef = (id) => db.collection('topics').doc(id);
   const patchTopic = (id, fields) => write('topic-' + id, () => topicRef(id).update(fields));
+  // A topic's day: the day it's planned to be covered (`day`), and the day it last was (`covered`). Covered takes it off its
+  // day; a topic still holding a day gone by is carried over, as an open task is.
+  const topicDay = (tp) => (typeof tp.day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(tp.day) ? tp.day : null);
+  const planTopic = (tp, day) => patchTopic(tp.id, { day });
+  const unplanTopic = (tp) => patchTopic(tp.id, { day: null });
+  const coverTopic = (tp) => patchTopic(tp.id, { day: null, covered: dayKey() });
+  // Marks a topic's day: carried over from a day gone by, planned for today or a later day, or covered today.
+  function topicDayChip(tp, today) {
+    const day = topicDay(tp);
+    if (day && day < today) return carryChip({ today: day });
+    if (day) return el('span', { class: 'plan-chip', title: 'Planned to cover ' + dayWord(day, today) }, '★ ' + shortDay(day, today));
+    if (tp.covered === today) return el('span', { class: 'covered-chip' }, 'covered today');
+    return null;
+  }
   const peopleOf = (tp) => (tp && tp.people && typeof tp.people === 'object' && !Array.isArray(tp.people) ? tp.people : {});
   const partOf = (tp, mid) => { const p = peopleOf(tp)[mid]; return p && typeof p === 'object' ? p : {}; };
   const partCount = (p) => itemsIn(p.notes).length + itemsIn(p.checklist).length;
@@ -2389,21 +2414,28 @@ table.tasks { width: 100%; border-collapse: collapse; font-size: 15px; }
   }
 
   // A topic in the list, with who it's with and how many notes and items it has, its people's parts included.
-  function topicPick(tp, current) {
+  // A topic's notes and checklist items across its parts: "3 notes", "1 of 4 done".
+  function topicCounts(tp) {
     const parts = [tp, ...Object.keys(peopleOf(tp)).map((mid) => partOf(tp, mid))];
     const notes = parts.reduce((n, p) => n + itemsIn(p.notes).length, 0);
     const items = parts.flatMap((p) => itemsIn(p.checklist));
     const ticked = items.filter((c) => c.done).length;
     const bits = [];
-    if (withOf(tp).length) bits.push('with ' + namesOf(withOf(tp)));
     if (notes) bits.push(notes + (notes === 1 ? ' note' : ' notes'));
     if (items.length) bits.push(ticked + ' of ' + items.length + ' done');
+    return { bits, allChecked: items.length > 0 && ticked === items.length };
+  }
+
+  function topicPick(tp, current) {
+    const c = topicCounts(tp);
+    const bits = [...(withOf(tp).length ? ['with ' + namesOf(withOf(tp))] : []), ...c.bits];
+    const chip = topicDayChip(tp, dayKey());
     return el('li', {}, el('button', {
       type: 'button', class: 'topic-pick', id: 'topic-pick-' + tp.id, 'aria-current': current ? 'true' : null, title: overviewOf(tp) || null,
       onclick: () => pickTopic(tp.id),
     },
       el('span', { class: 'tname' }, tp.title || '(untitled)'),
-      el('span', { class: 'tmeta' + (items.length && ticked === items.length ? ' all-checked' : '') }, bits.join(' · ') || 'Nothing yet'),
+      el('span', { class: 'tmeta' + (c.allChecked ? ' all-checked' : '') }, bits.join(' · ') || 'Nothing yet', chip ? [' · ', chip] : null),
     ));
   }
 
@@ -2561,6 +2593,28 @@ table.tasks { width: 100%; border-collapse: collapse; font-size: 15px; }
     }, hidden ? 'Show checklist' + (all ? ' · ' + done + '/' + all : '') : 'Hide checklist');
   }
 
+  // Beside a topic's name: its star, which plans it to be covered today or takes it off the day it's planned for, and once
+  // its day has come, Covered. A topic carried over or covered today says so first.
+  function topicDayControls(tp, editable) {
+    const today = dayKey();
+    const day = topicDay(tp);
+    if (!editable) return [topicDayChip(tp, today)];
+    const planned = Boolean(day && day >= today);
+    return [
+      planned ? null : topicDayChip(tp, today),
+      el('button', {
+        type: 'button', class: 'link-btn topic-star', id: 'topic-star', 'aria-pressed': String(planned),
+        'aria-label': planned ? 'Planned to cover ' + dayWord(day, today) + ': take it off' : 'Plan to cover it today',
+        title: planned ? 'Take it off ' + dayWord(day, today) : 'Plan to cover it today',
+        onclick: () => (planned ? unplanTopic(tp) : planTopic(tp, today)),
+      }, planned ? '★ ' + cap(shortDay(day, today)) : '☆ Cover today'),
+      day && day <= today ? el('button', {
+        type: 'button', class: 'link-btn', id: 'topic-covered', title: 'Covered it: takes it off its day',
+        onclick: () => { coverTopic(tp); const s = $('topic-star'); if (s) s.focus(); },
+      }, 'Covered') : null,
+    ];
+  }
+
   function topicTop(tp) {
     const editable = !state.readOnly;
     const editing = editable && Boolean(ui.topicEditing && ui.topicEditing.id === tp.id);
@@ -2570,6 +2624,7 @@ table.tasks { width: 100%; border-collapse: collapse; font-size: 15px; }
         el('h2', { class: 'topic-name', id: 'topic-name', tabindex: '-1' }, tp.title || '(untitled)'),
         el('div', { class: 'meta' },
           el('span', {}, ago(daysSince(tp.created), 'added')),
+          topicDayControls(tp, editable),
           editable ? el('button', { type: 'button', class: 'link-btn', 'aria-label': 'Edit topic: ' + (tp.title || ''), onclick: () => startTopicEdit(tp) }, 'Edit') : null,
           checklistToggle(tp),
           el('button', { type: 'button', class: 'link-btn', id: 'topic-export', 'aria-haspopup': 'dialog', onclick: () => openExport({ what: 'topics', topic: tp.id }, 'topic-export') }, 'Export'),
@@ -2692,11 +2747,16 @@ table.tasks { width: 100%; border-collapse: collapse; font-size: 15px; }
     stickyDone({ text: 'Added to “' + (tp.title || 'the topic') + '”, in ' + where + '.', topic: tp.id });
   }
 
-  function openTopicFromSticky(id) {
+  // Opens a topic on the Topics screen, from a sticky's message or a topic's row on the Tasks screen, with the cursor on its name.
+  function openTopic(id) {
     ui.screen = 'topics';
-    ui.stickyMsg = null;
     try { localStorage.setItem('organizer-screen', 'topics'); } catch (e) { /* not remembered, still switches */ }
     pickTopic(id);
+    const h = $('topic-name'); if (h) h.focus();
+  }
+  function openTopicFromSticky(id) {
+    ui.stickyMsg = null;
+    openTopic(id);
   }
 
   // The form on a card for moving it into a topic.
@@ -2997,6 +3057,59 @@ table.tasks { width: 100%; border-collapse: collapse; font-size: 15px; }
     if (name === 'with') return Boolean(personShown()) && ui.tab !== 'people' && ui.tab !== 'settings';
     if (name === 'carry') return ui.tab === 'all' || ui.tab === 'today';
     return ui.tab === 'all' || ui.tab === name;
+  }
+
+  // Topics on the Tasks screen: those planned for the day shown, under its tasks, and those still holding a day gone by,
+  // under Carried over, following the People filter as discussions do. A topic's title opens it; its star and Covered work
+  // as they do on the topic.
+  function topicDays(sel, today) {
+    const shown = state.topics.filter((tp) => topicDay(tp) && matchesFilter(tp));
+    const byDay = (a, b) => topicDay(a).localeCompare(topicDay(b)) || String(a.title || '').localeCompare(String(b.title || ''));
+    return {
+      planned: shown.filter((tp) => topicDay(tp) === sel).sort(byDay),
+      carried: shown.filter((tp) => topicDay(tp) < today).sort(byDay),
+    };
+  }
+
+  function topicDayRow(tp, sel) {
+    const today = dayKey();
+    const day = topicDay(tp);
+    const editable = !state.readOnly;
+    const planned = day === sel;
+    const c = topicCounts(tp);
+    const star = editable ? el('button', {
+      type: 'button', class: 'icon-btn star', id: 'tday-star-' + tp.id, 'aria-pressed': String(planned),
+      'aria-label': (planned ? 'Take off ' : 'Plan for ') + dayWord(sel, today) + ': ' + (tp.title || 'topic'),
+      title: (planned ? 'Take off ' : 'Plan for ') + dayWord(sel, today),
+      onclick: () => (planned ? unplanTopic(tp) : planTopic(tp, sel)),
+    }, planned ? '★' : '☆') : null;
+    return el('li', { class: 'task topic-day', id: 'tday-' + tp.id },
+      el('span', { class: 'tday-mark', 'aria-hidden': 'true' }),
+      el('div', { class: 'body' },
+        el('div', { class: 'title-line' },
+          el('button', { type: 'button', class: 'title-btn topic-open', title: 'Open this topic', onclick: () => openTopic(tp.id) },
+            el('span', { class: 'title' }, tp.title || '(untitled)')),
+          el('span', { class: 'tag tag-topic' }, 'topic'),
+          withChip(tp),
+          day < today ? topicDayChip(tp, today) : null,
+        ),
+        el('div', { class: 'meta' },
+          c.bits.length ? el('span', {}, c.bits.join(' · ')) : null,
+          editable && day <= today ? el('button', {
+            type: 'button', class: 'link-btn', id: 'tday-covered-' + tp.id, 'aria-label': 'Covered: ' + (tp.title || 'topic'),
+            title: 'Covered it: takes it off its day', onclick: () => coverTopic(tp),
+          }, 'Covered') : null,
+        ),
+      ),
+      el('div', { class: 'actions' }, star),
+    );
+  }
+
+  function fillTopicDays(name, items, sel) {
+    const list = $('tlist-' + name);
+    const on = listShown(name);
+    list.replaceChildren(...(on ? items.map((tp) => topicDayRow(tp, sel)) : []));
+    list.hidden = !on || !items.length;
   }
 
   function fill(name, items, today) {
@@ -3883,6 +3996,7 @@ table.tasks { width: 100%; border-collapse: collapse; font-size: 15px; }
     const agenda = person ? shown.filter((t) => withOf(t).includes(person) && t.status !== 'done').sort(byPriority) : [];
     const inLists = shown.filter((t) => !agenda.includes(t));
     const { planned, carried, next, waiting, upcoming, ideas, typeIds, byType, done } = partition(inLists, sel, today);
+    const td = topicDays(sel, today);
     syncTypeTabs(typeIds);
 
     fill('with', agenda, sel);
@@ -3893,6 +4007,14 @@ table.tasks { width: 100%; border-collapse: collapse; font-size: 15px; }
     }
     fill('today', planned, sel);
     fill('carry', carried, sel);
+    fillTopicDays('today', td.planned, sel);
+    fillTopicDays('carry', td.carried, sel);
+    // The day's counts take in its topics, and it's empty only with neither.
+    const nToday = planned.length + td.planned.length;
+    $('n-today').textContent = $('tn-today').textContent = nToday ? String(nToday) : '';
+    $('empty-today').hidden = nToday > 0;
+    const nCarry = carried.length + td.carried.length;
+    $('n-carry').textContent = nCarry ? String(nCarry) : '';
     fill('next', next, sel);
     fill('waiting', waiting, sel);
     fill('upcoming', upcoming, sel);
@@ -3908,7 +4030,7 @@ table.tasks { width: 100%; border-collapse: collapse; font-size: 15px; }
     const planDone = plannedToday.filter((t) => t.status === 'done').length;
     const figures = {
       open: plannedToday.length - planDone,
-      carry: shown.filter((t) => t.status !== 'done' && t.today && t.today < today).length,
+      carry: shown.filter((t) => t.status !== 'done' && t.today && t.today < today).length + td.carried.length,
       chase: shown.filter(toChase).length,
       done: doneToday,
     };
@@ -3981,7 +4103,7 @@ table.tasks { width: 100%; border-collapse: collapse; font-size: 15px; }
     $('screen-stickies').setAttribute('aria-pressed', String(onStickies));
     for (const name of LISTS) $('sec-' + name).hidden = !tabExists(name) || (ui.tab !== 'all' && ui.tab !== name);
     for (const id of typeIds) $('sec-type-' + id).hidden = ui.tab !== 'all' && ui.tab !== 'type-' + id;
-    $('sec-carry').hidden = !carried.length || (ui.tab !== 'all' && ui.tab !== 'today');
+    $('sec-carry').hidden = !nCarry || (ui.tab !== 'all' && ui.tab !== 'today');
     for (const name of ['ideas', 'jira', 'all']) $('show-' + name).hidden = !tabExists(name);
     for (const name of [...TABS, ...typeIds.map((id) => 'type-' + id)]) $('show-' + name).setAttribute('aria-pressed', String(ui.tab === name));
     document.querySelector('.wrap').classList.toggle('is-tabs', ui.tab !== 'all');
