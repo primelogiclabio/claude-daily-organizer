@@ -118,11 +118,15 @@ artifact on claude.ai, in the artifact's own database:
 - A task can collect **comments**: dated entries with more detail on progress,
   such as what you tried and what's next. The status note says where a task
   stands now; the comments keep the history. Say "add a comment to the DNS
-  task: …", or open the task on the page and add one there.
+  task: …", or open the task on the page and add one there. A comment can
+  take **replies** under it, marked ↳, when an answer or a follow-up belongs
+  with it: **Reply** beside the comment, or "reply to the TTL comment: …".
 - A task can have a **checklist**: the steps left to do, ticked off as you go,
   each with an optional ticket. Say "add 'check the TTL' to the DNS task's
   checklist", or open the task on the page and add items in its checklist
-  pane. A task can be finished with items still open.
+  pane. A task can be finished with items still open. An item can take
+  **comments** too, such as how a step went: **Comment** beside it, or
+  "comment on 'check the TTL': …".
 
 ## Topics
 
@@ -133,12 +137,22 @@ under a **New topic** box, at the left edge of the window. The topic you
 pick shows its **Checklist** in the middle, with items to tick off and how
 many are done, and its **Notes** on the right, which take all the width the
 window has to spare: bullet points without dates, each a short point or a
-paragraph. Click a note to show its **Edit** and **Remove** right under it,
-with **↑**, **↓** and **Move to** to move it. Or drag a note by its grip
-(⋮⋮, over its bullet) to another place in the list, or onto another
-person's group or Main's, even a folded or empty one.
+paragraph. Click a note to show its **Edit**, **Comment** and **Remove**
+right under it, with **↑**, **↓** and **Move to** to move it. Or drag a note
+by its grip (⋮⋮, over its bullet) to another place in the list, or onto
+another person's group or Main's, even a folded or empty one.
 Write new notes in the box under them: Enter adds the note, Shift+Enter
 starts a new line.
+
+**Headings** group notes under a name: **Add heading**, beside **Add note**,
+adds the text as a bold heading, and the notes after it, up to the next
+heading, sit indented under it. **Make heading** on an open note turns it
+into one, and **Make it a note** turns it back. A note's **comments** show
+under it, each marked ↳ with its date, so a question can get its answer
+right under it rather than as a new note or an edit. Checklist items take
+comments the same way. Claude does both from a chat too ("add a heading
+'Nexus AI' to Rasto's notes", "answer the Nexus question: 4.2 is the cloud
+version").
 A checklist item can carry a ticket too, shown as a chip after its text;
 set it in the item's **Edit**.
 Under the topic's name, its **overview** says what it's about, and its
