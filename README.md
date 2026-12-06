@@ -243,7 +243,8 @@ picked), where you choose:
   yours, or one person's, including discussions with them), a type, done
   dates, and whether comments and checklists come along. Or which topic.
 - **Format**: CSV for a spreadsheet (tasks and stickies), Markdown to read or
-  paste into notes, or JSON with every field as stored, as a backup.
+  paste into notes, or JSON with every field as stored, as a backup that
+  Import can restore.
 
 **Download** saves the file once you confirm it; **Copy** puts it on the
 clipboard instead. Export only reads, so nothing in your organizer changes.
@@ -266,7 +267,13 @@ Plain lines, Markdown bullets, numbered lists and checkboxes, and CSV with a
 header row all work, and a CSV or Markdown file from Export comes back with
 its fields, ticks and comments. A preview shows what it will add, and what
 it leaves out, before anything is written. Import only adds, up to 200 at a
-time; Export's JSON backups can't be imported yet.
+time.
+
+A JSON file from Export restores a backup instead: paste it or drop it in,
+and Import adds the rows your organizer doesn't have, matched by id, plus
+any settings you haven't set. Everything already there stays exactly as it
+is. Jira flags stay out, since the next sync brings the current ones back.
+A restore that stops part-way carries on when you run it again.
 
 ## Team
 
