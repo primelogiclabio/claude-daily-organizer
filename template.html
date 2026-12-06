@@ -4929,6 +4929,11 @@ table.tasks { width: 100%; border-collapse: collapse; font-size: 15px; }
         try { return await op(); } catch (e) { if (!e || e.code !== 'resource_exhausted' || tries >= 3) throw e; await wait(2000 * (tries + 1)); }
       }
     };
+    // A read that's only a saved copy can't say a row isn't there: it counts as the store being away, so nothing is written.
+    const sure = (snap) => {
+      if (snap.metadata && snap.metadata.fromCache) throw Object.assign(new Error('only a saved copy'), { code: 'unavailable' });
+      return snap;
+    };
     const progress = () => {
       x.msg = 'Restoring… ' + (i + 1) + ' of ' + rows.length;
       const m = $('imp-msg');
@@ -4949,13 +4954,13 @@ table.tasks { width: 100%; border-collapse: collapse; font-size: 15px; }
         const row = rows[i];
         const ref = db.collection(row.coll).doc(row.id);
         const ids = present.get(row.coll);
-        if (ids ? ids.has(row.id) : (await patient(() => ref.get())).exists) { here++; continue; }
+        if (ids ? ids.has(row.id) : sure(await patient(() => ref.get())).exists) { here++; continue; }
         await patient(() => ref.set(row.body));
         added.set(row.dest, (added.get(row.dest) || 0) + 1);
       }
     }).then(() => (i < rows.length || settingsDone ? null : write('organizer-settings', async () => {
-      const snap = await patient(() => settingsRef().get());
-      if (!snap.exists && (await patient(() => db.doc('settings/main').get())).exists) { settingsLeft = true; settingsDone = true; return; }
+      const snap = sure(await patient(() => settingsRef().get()));
+      if (!snap.exists && sure(await patient(() => db.doc('settings/main').get())).exists) { settingsLeft = true; settingsDone = true; return; }
       const now = snap.exists ? snap.data() || {} : {};
       const missing = Object.fromEntries(fields.filter(([k]) => now[k] === undefined));
       if (Object.keys(missing).length) {
