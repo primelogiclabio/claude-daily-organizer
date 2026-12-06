@@ -1,5 +1,5 @@
 <title>Daily Organizer</title>
-<meta name="daily-organizer-version" content="0.32.0">
+<meta name="daily-organizer-version" content="0.33.0">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -4507,13 +4507,115 @@ table.tasks { width: 100%; border-collapse: collapse; font-size: 15px; }
     });
   }
 
+  // Restore: Export's JSON ({app: 'daily-organizer', …}) adds the rows whose id this organizer doesn't have, people and types
+  // before the topics and tasks naming them, and the settings fields it hasn't set. Rows already here stay exactly as they
+  // are. Jira flags stay out, since the next sync copies the current ones, and so do the page's version and change list,
+  // which describe its code rather than the organizer.
+  const RESTORE_COLLS = [['team', 'person'], ['types', 'type'], ['topics', 'topic'], ['tasks', 'task'], ['stickies', 'sticky'], ['days', 'day']];
+  const RESTORE_WORDS = { person: ['team member', 'team members'], type: ['type', 'types'], topic: ['topic', 'topics'], task: ['task', 'tasks'], sticky: ['sticky note', 'sticky notes'], day: ['day', 'days'] };
+  const RESTORE_NOT_SETTINGS = ['pageVersion', 'pageChanges'];
+  const SETTING_WORDS = { ticketUrl: 'ticket link', appearance: 'appearance', hiddenTabs: 'hidden tabs', jira: 'Jira connection' };
+  const IMPORT_JSON_MAX = 10 * 1024 * 1024;
+  // An id the store takes as one path segment, so a row can't be written anywhere but its own collection.
+  const usableId = (id) => typeof id === 'string' && id.length <= 200 && /^[A-Za-z0-9_\-.~:@+]+$/.test(id) && id !== '.' && id !== '..';
+  const isObj = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
+  const joinWords = (bits) => (bits.length > 1 ? bits.slice(0, -1).join(', ') + ' and ' + bits[bits.length - 1] : bits[0] || '');
+  // A .json file, or text that opens as a JSON object does ({ then "), is read as JSON, once per text since a backup can be
+  // large: Export's backup, or something Import can't use. A list that only starts with { stays a list.
+  let importJsonMemo = { text: null, value: undefined };
+  function importJson(text, file) {
+    if (!/^﻿?\s*\{\s*("|\}|$)/.test(text) && !/\.json$/i.test(file || '')) return null;
+    if (importJsonMemo.text !== text) {
+      let value;
+      try { value = JSON.parse(text.replace(/^﻿/, '')); } catch (e) { value = undefined; }
+      importJsonMemo = { text, value };
+    }
+    const v = importJsonMemo.value;
+    if (v === undefined) return { error: 'This looks like JSON but can’t be read. Check that it’s the whole file Export made.' };
+    if (!isObj(v) || v.app !== 'daily-organizer') return { error: 'This JSON isn’t a Daily Organizer backup. Import one Export made, or a list, a Markdown file or a CSV file.' };
+    return { backup: v };
+  }
+  // A backup's rows in the order they're restored, each once, with the id the page adds to loaded rows taken off; a row
+  // without a usable id is left out.
+  function backupRows(b, skip) {
+    const rows = [];
+    for (const [coll, dest] of RESTORE_COLLS) {
+      if (b[coll] === undefined) continue;
+      if (!Array.isArray(b[coll])) { skip('parts that aren’t lists'); continue; }
+      const seen = new Set();
+      for (const r of b[coll]) {
+        if (!isObj(r) || !usableId(r.id) || seen.has(r.id)) { skip('rows without a usable id'); continue; }
+        seen.add(r.id);
+        const body = { ...r };
+        delete body.id;
+        rows.push({ coll, dest, id: r.id, body });
+      }
+    }
+    return rows;
+  }
+  // The settings fields a backup can give: any but the page's own, and none that's empty.
+  const backupSettings = (b) => (isObj(b.settings) ? Object.entries(b.settings).filter(([k, v]) => !RESTORE_NOT_SETTINGS.includes(k) && v !== null && v !== undefined) : []);
+  const settingWord = (k) => SETTING_WORDS[k] || k;
+  function restoreText(row) {
+    const r = row.body;
+    if (row.dest === 'person') return String(r.name || '').trim() || 'Unnamed';
+    if (row.dest === 'type') return TYPES.includes(row.id) ? typeLabel(row.id) + ' (its settings)' : String(r.name || '').trim() || row.id;
+    if (row.dest === 'day') return isKey(row.id) ? dayLabel(row.id) : row.id;
+    if (row.dest === 'sticky') return String(r.text || '').trim();
+    return String(r.title || '').trim() || '(untitled)';
+  }
+  // What a restore would add, judged by what's loaded: the preview. Restoring checks the store itself again.
+  function restorePlan(b, skip) {
+    const rows = backupRows(b, skip);
+    const items = [];
+    let here = 0;
+    const have = new Map(RESTORE_COLLS.map(([coll]) => [coll, new Set((state[coll] || []).map((r) => r.id))]));
+    for (const row of rows) {
+      if (have.get(row.coll).has(row.id)) { here++; continue; }
+      items.push({ dest: row.dest, text: restoreText(row), done: row.dest === 'task' && row.body.status === 'done', row });
+    }
+    const fields = backupSettings(b).filter(([k]) => state.settings[k] === undefined);
+    if (fields.length) items.push({ dest: 'setting', text: cap(joinWords(fields.map(([k]) => settingWord(k)))), fields });
+    if (Array.isArray(b.jira)) for (let i = 0; i < b.jira.length; i++) skip('Jira flags, which the next sync copies');
+    return { items, here };
+  }
+  // How much a restore adds, in words: "4 tasks, 1 topic and settings (ticket link)".
+  const restoreCounts = (counts, settings) => joinWords([
+    ...RESTORE_COLLS.map(([, dest]) => (counts.get(dest) ? plural(counts.get(dest), ...RESTORE_WORDS[dest]) : null)).filter(Boolean),
+    ...(settings && settings.length ? ['settings (' + settings.map(settingWord).join(', ') + ')'] : []),
+  ]);
+  function restoreHint(plan) {
+    const b = plan.backup;
+    const d = b.exportedAt ? new Date(b.exportedAt) : null;
+    const from = d && !isNaN(d) ? ' from ' + d.toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' }) : '';
+    // A backup of part of the organizer holds the whole team and every type, which its rows refer to.
+    const part = !Array.isArray(b.days) && plan.items.some((it) => it.dest === 'person' || it.dest === 'type');
+    return 'A Daily Organizer backup' + from + '. Restoring adds what isn’t here, matched by id; what’s here stays as it is.'
+      + (part ? ' Its team and types come too, where they aren’t here.' : '');
+  }
+  function restoreSummary(plan) {
+    if (!plan.items.length) return plan.here ? 'Everything in this backup is here already.' : 'Nothing to restore in this backup.';
+    const counts = new Map();
+    for (const it of plan.items) counts.set(it.dest, (counts.get(it.dest) || 0) + 1);
+    const set = plan.items.find((it) => it.dest === 'setting');
+    return 'Adds ' + restoreCounts(counts, set && set.fields.map(([k]) => k))
+      + (plan.here ? '; ' + plural(plan.here, 'row is', 'rows are') + ' here already and stay as they are' : '') + '.';
+  }
+
   // What an import makes from its text and choices, at most IMPORT_MAX things, and what it leaves out. A new topic is named
-  // by hand, else by a # heading the text starts with, else by the file's name.
+  // by hand, else by a # heading the text starts with, else by the file's name. A JSON backup makes what it would restore.
   function importPlan(x) {
-    const now = new Date().toISOString();
-    const text = String(x.text || '').replace(/^﻿/, '').replace(/\r\n?/g, '\n');
     const skipped = new Map();
     const skip = (what) => skipped.set(what, (skipped.get(what) || 0) + 1);
+    const json = x.text.trim() ? importJson(String(x.text || ''), x.file) : null;
+    if (json) {
+      const base = { items: [], total: 0, skipped, csv: null, newTopic: false, suggested: '', name: '', backup: null, here: 0, error: json.error || '' };
+      if (json.error) return base;
+      const r = restorePlan(json.backup, skip);
+      return { ...base, items: r.items, total: r.items.length, backup: json.backup, here: r.here };
+    }
+    const now = new Date().toISOString();
+    const text = String(x.text || '').replace(/^﻿/, '').replace(/\r\n?/g, '\n');
     const newTopic = x.into === 'topic' && x.topic === '__new';
     let suggested = x.file ? x.file.replace(/\.[^.]+$/, '').trim() : '';
     const csv = text.trim() ? csvOfImport(text, x.file) : null;
@@ -4578,9 +4680,10 @@ table.tasks { width: 100%; border-collapse: collapse; font-size: 15px; }
     const x = ui.imp;
     if (!x || !f) return;
     const say = (msg) => { x.msg = msg; renderImport(); };
-    if (/\.json$/i.test(f.name) || f.type === 'application/json') return say('A JSON backup can’t be restored here yet. Import a list, a Markdown file or a CSV file.');
-    if (f.type && !/^text\//.test(f.type) && !/\.(txt|md|markdown|csv|tsv)$/i.test(f.name)) return say('“' + f.name + '” isn’t a text, Markdown or CSV file.');
-    if (f.size > IMPORT_FILE_MAX) return say('“' + f.name + '” is over 1 MB, too big to import.');
+    // A JSON backup may be bigger than a list: up to 10 MB.
+    const json = /\.json$/i.test(f.name) || f.type === 'application/json';
+    if (!json && f.type && !/^text\//.test(f.type) && !/\.(txt|md|markdown|csv|tsv)$/i.test(f.name)) return say('“' + f.name + '” isn’t a text, Markdown, CSV or JSON file.');
+    if (f.size > (json ? IMPORT_JSON_MAX : IMPORT_FILE_MAX)) return say('“' + f.name + '” is over ' + (json ? '10 MB' : '1 MB') + ', too big to import.');
     f.text().then((t) => {
       if (ui.imp !== x) return;
       Object.assign(x, { text: t, file: f.name, fileHead: t.replace(/^\uFEFF/, '').split(/\r?\n/, 1)[0], done: null });
@@ -4595,13 +4698,13 @@ table.tasks { width: 100%; border-collapse: collapse; font-size: 15px; }
     const later = () => { clearTimeout(importTimer); importTimer = setTimeout(renderImport, 120); };
     const box = el('textarea', {
       id: 'imp-text', rows: '8', spellcheck: 'false', 'aria-describedby': 'imp-sum',
-      placeholder: 'One a line, Markdown bullets and checkboxes (- [ ] and - [x]), or CSV with a header row',
+      placeholder: 'One a line, Markdown bullets and checkboxes (- [ ] and - [x]), CSV with a header row, or a JSON backup from Export',
       // Text that no longer starts as the file did was pasted over it: the file's name stops counting.
       oninput: (e) => { x.text = e.target.value; if (x.file && !x.text.startsWith(x.fileHead || '')) x.file = ''; x.msg = ''; x.done = null; later(); },
     });
     box.value = x.text;
     const file = el('input', {
-      type: 'file', id: 'imp-file', hidden: true, tabindex: '-1', accept: '.txt,.md,.markdown,.csv,.tsv,text/plain,text/markdown,text/csv',
+      type: 'file', id: 'imp-file', hidden: true, tabindex: '-1', accept: '.txt,.md,.markdown,.csv,.tsv,.json,text/plain,text/markdown,text/csv,application/json',
       onchange: (e) => { readImportFile(e.target.files && e.target.files[0]); e.target.value = ''; },
     });
     const name = el('input', { type: 'text', id: 'imp-name', maxlength: '300', autocomplete: 'off', oninput: (e) => { x.name = e.target.value; x.named = true; later(); } });
@@ -4658,6 +4761,9 @@ table.tasks { width: 100%; border-collapse: collapse; font-size: 15px; }
       el('span', { class: 'seg', role: 'group', 'aria-labelledby': id }, choices.map(([v, l]) => el('button', {
         type: 'button', class: 'btn', id: id + '-' + v, 'aria-pressed': String(x[key] === v), disabled: x.busy, onclick: () => set(key, v),
       }, l))));
+    const plan = importPlan(x);
+    // A JSON backup restores as it is: the choices of where a list goes don't apply.
+    const json = Boolean(plan.backup || plan.error);
     const field = (id, label, control) => el('div', { class: 'field' }, el('label', { for: id }, label), control);
     const select = (id, choices, key) => {
       const s = el('select', { id, disabled: x.busy, onchange: (e) => set(key, e.target.value) }, choices.map(([v, l]) => el('option', { value: v }, l)));
@@ -4672,9 +4778,10 @@ table.tasks { width: 100%; border-collapse: collapse; font-size: 15px; }
       field('imp-topic', 'Topic', select('imp-topic', [['__new', 'New topic'], ...topics.map((t) => [t.id, String(t.title || '(untitled)')])], 'topic')),
       parts.length ? field('imp-part', 'Part', select('imp-part', [['main', 'Main'], ...parts.map((k) => [k, memberName(k)])], 'part')) : null,
     ) : null;
-    $('imp-opts').replaceChildren(seg('imp-into', 'Into', IMPORT_INTO, 'into'), opts || '', x.into === 'topic' ? seg('imp-as', 'As', IMPORT_AS, 'as') : '');
+    $('imp-opts').hidden = json;
+    if (json) $('imp-opts').replaceChildren();
+    else $('imp-opts').replaceChildren(seg('imp-into', 'Into', IMPORT_INTO, 'into'), opts || '', x.into === 'topic' ? seg('imp-as', 'As', IMPORT_AS, 'as') : '');
 
-    const plan = importPlan(x);
     const name = $('imp-name');
     $('imp-name-row').hidden = !plan.newTopic;
     if (!x.named && document.activeElement !== name) name.value = plan.suggested;
@@ -4682,7 +4789,7 @@ table.tasks { width: 100%; border-collapse: collapse; font-size: 15px; }
     $('imp-text').disabled = x.busy;
     $('imp-choose').disabled = x.busy;
 
-    const hint = plan.csv ? (plan.csv === 'tasks' && x.into === 'tasks' ? 'Read as CSV: the file’s List, Day and Type win over these where it has them.' : 'Read as CSV.')
+    const hint = plan.error ? '' : plan.backup ? restoreHint(plan) : plan.csv ? (plan.csv === 'tasks' && x.into === 'tasks' ? 'Read as CSV: the file’s List, Day and Type win over these where it has them.' : 'Read as CSV.')
       : x.into === 'tasks' ? 'One task a line; a ticked checkbox comes in done.'
       : x.into === 'stickies' ? 'One sticky note a paragraph or bullet.'
       : x.as === 'written' ? 'Checkboxes go on the checklist and the rest into notes, a paragraph or bullet each; # headings become headings.'
@@ -4690,7 +4797,8 @@ table.tasks { width: 100%; border-collapse: collapse; font-size: 15px; }
       : 'One note a paragraph or bullet; # headings become headings.';
     $('imp-hint').textContent = hint;
 
-    const KIND = { task: ['○', 'Task'], check: ['☐', 'Checklist item'], note: ['•', 'Note'], heading: ['#', 'Heading'], sticky: ['▭', 'Sticky note'] };
+    const KIND = { task: ['○', 'Task'], check: ['☐', 'Checklist item'], note: ['•', 'Note'], heading: ['#', 'Heading'], sticky: ['▭', 'Sticky note'],
+      person: ['@', 'Team member'], type: ['◆', 'Type'], topic: ['◇', 'Topic'], day: ['◷', 'Day'], setting: ['⚙', 'Settings'] };
     const row = (it) => {
       const [k, word] = it.done ? (it.dest === 'task' ? ['✓', 'Done task'] : ['☑', 'Ticked item']) : KIND[it.dest];
       return el('li', { class: 'is-' + it.dest + (it.done ? ' is-done' : '') },
@@ -4709,6 +4817,7 @@ table.tasks { width: 100%; border-collapse: collapse; font-size: 15px; }
     const ready = state.confirmed && !state.readOnly && Boolean(db);
     const blocked = plan.newTopic && !plan.name;
     $('imp-sum').textContent = x.done ? '' : !state.confirmed ? 'Loading your organizer…' : !x.text.trim() ? 'Paste or drop a list to see what it makes.'
+      : plan.error ? plan.error : plan.backup ? restoreSummary(plan)
       : !plan.items.length ? 'Nothing to import in this text.' : blocked ? 'Name the new topic to import into it.'
       : importSummary(x, plan) + (importFrom(x) ? ', the first ' + importFrom(x) + ' in already.' : '.');
     $('imp-sum').hidden = Boolean(x.done);
@@ -4718,7 +4827,7 @@ table.tasks { width: 100%; border-collapse: collapse; font-size: 15px; }
       el('button', {
         type: 'button', class: 'btn btn-primary', id: 'imp-go', onclick: doImport,
         disabled: !x.done && (x.busy || !ready || !plan.items.length || blocked),
-      }, x.done ? 'Done' : x.busy ? 'Importing…' : 'Import'),
+      }, x.done ? 'Done' : plan.backup ? (x.busy ? 'Restoring…' : 'Restore') : x.busy ? 'Importing…' : 'Import'),
     );
     if (!dlg.open) { try { dlg.showModal(); } catch (e) { dlg.show(); } }
   }
@@ -4732,6 +4841,7 @@ table.tasks { width: 100%; border-collapse: collapse; font-size: 15px; }
     if (!db || state.readOnly || !state.confirmed) return;
     const plan = importPlan(x);
     if (!plan.items.length || (plan.newTopic && !plan.name)) return;
+    if (plan.backup) { restoreBackup(x, plan); return; }
     const now = new Date().toISOString();
     x.busy = true;
     x.msg = 'Importing…';
@@ -4798,6 +4908,81 @@ table.tasks { width: 100%; border-collapse: collapse; font-size: 15px; }
         if (got) x.resume = { sig: importSig(x), n: got };
         x.msg = (got ? 'Stopped after ' + got + ' of ' + all + ', as a change didn’t save.' : 'Nothing was imported, as the change didn’t save.')
           + (state.readOnly ? ' ' + state.error : ' Import again to add ' + (got ? 'the other ' + (all - got) : 'them') + '.');
+      }
+      if (ui.imp === x) render();
+    });
+  }
+  // Restoring a backup, in one queued write. Each collection is read from the store once (row by row where that read is
+  // only a saved copy), and a row is set only where its id isn't there, so a list that didn't load isn't written over and a
+  // restore run again after a stop carries on. Settings follow in their own queue: only the fields not set yet, and none
+  // while an older organizer's still wait in settings/main, so their move to organizer/settings still happens. A store
+  // asking to slow down gets a short wait and another try.
+  function restoreBackup(x, plan) {
+    const b = plan.backup;
+    const rows = backupRows(b, () => {});
+    const fields = backupSettings(b);
+    const added = new Map();
+    let i = 0, here = 0, settingsAdded = null, settingsLeft = false, settingsDone = !fields.length;
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    const patient = async (op) => {
+      for (let tries = 0; ; tries++) {
+        try { return await op(); } catch (e) { if (!e || e.code !== 'resource_exhausted' || tries >= 3) throw e; await wait(2000 * (tries + 1)); }
+      }
+    };
+    // A read that's only a saved copy can't say a row isn't there: it counts as the store being away, so nothing is written.
+    const sure = (snap) => {
+      if (snap.metadata && snap.metadata.fromCache) throw Object.assign(new Error('only a saved copy'), { code: 'unavailable' });
+      return snap;
+    };
+    const progress = () => {
+      x.msg = 'Restoring… ' + (i + 1) + ' of ' + rows.length;
+      const m = $('imp-msg');
+      if (m && ui.imp === x) m.textContent = x.msg;
+    };
+    x.busy = true;
+    x.msg = 'Restoring…';
+    render();
+    write('import', async () => {
+      const present = new Map();
+      for (const [coll] of RESTORE_COLLS) {
+        if (!rows.slice(i).some((r) => r.coll === coll)) continue;
+        const snap = await patient(() => db.collection(coll).get());
+        present.set(coll, snap.metadata && snap.metadata.fromCache ? null : new Set(snap.docs.map((d) => d.id)));
+      }
+      for (; i < rows.length; i++) {
+        progress();
+        const row = rows[i];
+        const ref = db.collection(row.coll).doc(row.id);
+        const ids = present.get(row.coll);
+        if (ids ? ids.has(row.id) : sure(await patient(() => ref.get())).exists) { here++; continue; }
+        await patient(() => ref.set(row.body));
+        added.set(row.dest, (added.get(row.dest) || 0) + 1);
+      }
+    }).then(() => (i < rows.length || settingsDone ? null : write('organizer-settings', async () => {
+      const snap = sure(await patient(() => settingsRef().get()));
+      if (!snap.exists && sure(await patient(() => db.doc('settings/main').get())).exists) { settingsLeft = true; settingsDone = true; return; }
+      const now = snap.exists ? snap.data() || {} : {};
+      const missing = Object.fromEntries(fields.filter(([k]) => now[k] === undefined));
+      if (Object.keys(missing).length) {
+        await patient(() => (snap.exists ? settingsRef().update(missing) : settingsRef().set(missing)));
+        settingsAdded = Object.keys(missing);
+      }
+      settingsDone = true;
+    }))).then(() => {
+      x.busy = false;
+      const got = restoreCounts(added, settingsAdded);
+      if (i === rows.length && settingsDone) {
+        x.done = true;
+        x.msg = (got ? 'Restored ' + got + '.' : settingsLeft ? 'Nothing restored.' : 'Nothing restored: everything in this backup was here already.')
+          + (got && here ? ' ' + plural(here, 'row was', 'rows were') + ' here already and stay as they were.' : '')
+          + (settingsLeft ? ' Its settings were left out until this organizer has moved its own: reload the page, then restore again.' : '');
+        Object.assign(x, { text: '', file: '', resume: null });
+        ui.impDraft = null;
+        const box = $('imp-text');
+        if (box) box.value = '';
+      } else {
+        x.msg = (got ? 'Stopped after restoring ' + got + ', as a change didn’t save.' : 'Nothing was restored, as the change didn’t save.')
+          + (state.readOnly ? ' ' + state.error : ' Restore again to carry on; what’s in already stays.');
       }
       if (ui.imp === x) render();
     });
