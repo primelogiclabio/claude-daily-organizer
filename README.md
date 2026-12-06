@@ -30,10 +30,10 @@ The header shows today in four figures (open today, carried over, to chase,
 done today) and a bar for how much of today's plan is done. It stays at the
 top as you scroll; on a phone it shrinks to a short strip. "To chase" counts
 follow-ups and waiting tasks that are 3 or more days old. A small pixel
-character stands left of the date: still, typing at his desk while the tasks
-load or an import runs (still if your system asks for less motion), cheering
-once today's plan has nothing open and something done, and with his face in
-his hand when something fails. He is drawn inside the page.
+character stands left of the date: moving, typing at his desk while the tasks
+load or an import runs, cheering once today's plan has nothing open and
+something done, and with his face in his hand when something fails. He holds
+still if your system asks for less motion. He is drawn inside the page.
 
 A bar above the lists holds the **Day** and **People** filters and a
 **List | Table** switch, which shows each section as a list or as a table
