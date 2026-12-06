@@ -1,5 +1,5 @@
 <title>Daily Organizer</title>
-<meta name="daily-organizer-version" content="0.33.0">
+<meta name="daily-organizer-version" content="0.33.1">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -1493,7 +1493,8 @@ table.tasks { width: 100%; border-collapse: collapse; font-size: 15px; }
     let downOutside = false;
     dlg.addEventListener('pointerdown', (e) => { downOutside = outside(e); });
     dlg.addEventListener('click', (e) => { if (downOutside && outside(e)) closeView(); downOutside = false; });
-    dlg.addEventListener('close', () => { if (ui.view) closeView(); });
+    // A close event that comes late, once the dialog has opened again, is the earlier close's: it leaves the new one be.
+    dlg.addEventListener('close', () => { if (ui.view && !dlg.open) closeView(); });
   }
 
   // A click outside an open With dropdown or sticky colour dot, or Escape, closes it.
@@ -4217,7 +4218,8 @@ table.tasks { width: 100%; border-collapse: collapse; font-size: 15px; }
     let downOutside = false;
     dlg.addEventListener('pointerdown', (e) => { downOutside = outside(e); });
     dlg.addEventListener('click', (e) => { if (downOutside && outside(e)) closeExport(); downOutside = false; });
-    dlg.addEventListener('close', () => { if (ui.exp) closeExport(); });
+    // A close event that comes late, once the dialog has opened again, is the earlier close's: it leaves the new one be.
+    dlg.addEventListener('close', () => { if (ui.exp && !dlg.open) closeExport(); });
   }
 
   // Import: a list pasted, or a file chosen or dropped (lines, Markdown bullets or checkboxes, or CSV such as Export's), made
@@ -5174,7 +5176,8 @@ table.tasks { width: 100%; border-collapse: collapse; font-size: 15px; }
     let downOutside = false;
     dlg.addEventListener('pointerdown', (e) => { downOutside = outside(e); });
     dlg.addEventListener('click', (e) => { if (downOutside && outside(e)) closeMissed(); downOutside = false; });
-    dlg.addEventListener('close', () => { if (ui.missed) closeMissed(); });
+    // A close event that comes late, once the dialog has opened again, is the earlier close's: it leaves the new one be.
+    dlg.addEventListener('close', () => { if (ui.missed && !dlg.open) closeMissed(); });
   }
 
   // Tasks sorted into the lists the page shows, with `sel` the day shown: planned for it, carried over from a day gone by,
