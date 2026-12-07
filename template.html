@@ -1,5 +1,5 @@
 <title>Daily Organizer</title>
-<meta name="daily-organizer-version" content="0.33.1">
+<meta name="daily-organizer-version" content="0.34.0">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -532,11 +532,9 @@ ul.thread > li { position: static; display: grid; grid-template-columns: auto mi
 .topic-settings-btn { margin-top: 10px; }
 .topic-pick[aria-pressed="true"] { border-left-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
 .topic-settings { grid-column: 2 / -1; grid-row: 1 / span 2; gap: 10px; padding: 14px 16px 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
-.topic-settings .team { padding-top: 0; }
 /* Appearance and Ticket link serve both screens: one box, shown in whichever screen's Settings is open; its blocks lay out
    as the Settings section's own. */
 .settings-home, .settings-common { display: contents; }
-.topic-settings .appearance { padding-top: 0; }
 /* Sticky notes: a screen of cards, newest first, filling the width in columns of 220px or more, under a box to jot one
    down. Each card is the surface with a border in its colour and a dot in that colour at its top right to change it, then
    its text, when it was added and its buttons at the foot: → Task, → Topic, Edit and Remove. */
@@ -639,10 +637,10 @@ table.tasks { width: 100%; border-collapse: collapse; font-size: 15px; }
 .types { display: grid; gap: 8px; padding-top: 18px; max-width: 760px; }
 /* Settings → Appearance: the theme and the accent colour as pressed buttons, and whether every device shares them. Export's
    What and Format choices look the same. */
-.appearance .row, .export-body .row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
-.appearance .row .label, .export-body .row .label { min-width: 4.5em; font-size: 14px; color: var(--muted); }
-.appearance .seg, .export-body .seg { display: inline-flex; flex-wrap: wrap; gap: 6px; }
-.appearance .seg .btn[aria-pressed="true"], .export-body .seg .btn[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--surface)); color: var(--ink); }
+.appearance .row, .notify .row, .export-body .row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.appearance .row .label, .notify .row .label, .export-body .row .label { min-width: 4.5em; font-size: 14px; color: var(--muted); }
+.appearance .seg, .notify .seg, .export-body .seg { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.appearance .seg .btn[aria-pressed="true"], .notify .seg .btn[aria-pressed="true"], .export-body .seg .btn[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--surface)); color: var(--ink); }
 .swatch-dot { display: inline-block; width: 11px; height: 11px; margin-right: 6px; border-radius: 50%; background: var(--sw); vertical-align: -1px; }
 .types h3 { margin: 0; font-size: 15px; font-weight: 500; }
 .types ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
@@ -657,6 +655,20 @@ table.tasks { width: 100%; border-collapse: collapse; font-size: 15px; }
 .lists-box .jira-setup { padding-top: 4px; font-size: 14px; }
 .types form, .type-edit { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .types form input, .type-edit input { flex: 1 1 160px; min-width: 0; }
+/* Settings' sections: a line between each, and a heading that folds the rest (kept folded on this device). Every section
+   is as wide, so the lines match; its body lays out as the section did. Appearance comes first on both screens. */
+.set-sec { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); max-width: 760px; }
+#appearance-box { margin-top: 0; border-top: 0; }
+.topic-settings .set-sec { margin-top: 6px; }
+.topic-settings #appearance-box { margin-top: 0; padding-top: 0; }
+.set-sec > h3.set-head { margin: 0; font-size: 15px; font-weight: 600; }
+.set-fold { display: inline-flex; align-items: center; gap: 4px; margin-left: -6px; padding: 3px 8px 3px 2px; border: 0; border-radius: 5px; background: none; font: inherit; color: var(--ink); cursor: pointer; }
+.set-fold:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
+.set-fold span { display: inline-flex; justify-content: center; width: 20px; font-size: 18px; line-height: 1; color: var(--muted); transition: transform .12s; }
+.set-fold[aria-expanded="true"] span { transform: rotate(90deg); }
+.set-body { display: grid; gap: inherit; min-width: 0; }
+#ticket-body, #team-body { max-width: 560px; }
+@media (prefers-reduced-motion: reduce) { .set-fold span { transition: none; } }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 /* Who a discussion is with: a dropdown with a checkbox per team member, so a long team doesn't crowd the add box. */
@@ -1033,22 +1045,35 @@ table.tasks { width: 100%; border-collapse: collapse; font-size: 15px; }
       <section id="sec-settings" class="panel" aria-labelledby="h-settings" hidden>
         <div class="section-head"><h2 id="h-settings">Settings</h2></div>
         <div class="settings-home" id="common-home"><div class="settings-common" id="common-box">
-        <div class="types appearance" id="appearance-box">
-          <h3>Appearance</h3>
+        <div class="types appearance set-sec" id="appearance-box">
+          <h3 class="set-head"><button type="button" class="set-fold" id="fold-appearance" aria-expanded="true" aria-controls="appearance-body"><span aria-hidden="true">›</span>Appearance</button></h3>
+          <div class="set-body" id="appearance-body">
           <div class="row"><span class="label">Theme</span><span class="seg" id="theme-pick" role="group" aria-label="Theme"></span></div>
           <div class="row"><span class="label">Colour</span><span class="seg" id="accent-pick" role="group" aria-label="Accent colour"></span></div>
           <label class="tab-pick"><input type="checkbox" id="appearance-sync"> Same on all my devices</label>
           <p class="hint" id="appearance-hint"></p>
+          </div>
         </div>
-        <form class="settings" id="settings-form" autocomplete="off">
-          <label for="set-ticket">Ticket link</label>
+        <form class="settings set-sec" id="settings-form" autocomplete="off">
+          <h3 class="set-head"><button type="button" class="set-fold" id="fold-ticket" aria-expanded="true" aria-controls="ticket-body"><span aria-hidden="true">›</span>Ticket link</button></h3>
+          <div class="set-body" id="ticket-body">
+          <label for="set-ticket" class="sr">Ticket link</label>
           <input type="text" id="set-ticket" placeholder="https://yourcompany.atlassian.net/browse/" maxlength="500">
           <p class="hint">Ticket keys such as OPS-142 link here. The key goes at the end, or wherever you write {key}. Tickets saved as full links work without this.</p>
           <div class="row"><button class="btn btn-primary" type="submit">Save</button><span id="set-msg" role="status"></span></div>
+          </div>
         </form>
+        <div class="types notify set-sec" id="notify-box">
+          <h3 class="set-head"><button type="button" class="set-fold" id="fold-notify" aria-expanded="true" aria-controls="notify-body"><span aria-hidden="true">›</span>Notifications</button></h3>
+          <div class="set-body" id="notify-body">
+          <div class="row"><span class="label">What you missed</span><span class="seg" id="missed-pick" role="group" aria-label="What you missed lists"></span></div>
+          <p class="hint" id="missed-hint"></p>
+          </div>
+        </div>
         </div></div>
-        <div class="types" id="types-box">
-          <h3>Types</h3>
+        <div class="types set-sec" id="types-box">
+          <h3 class="set-head"><button type="button" class="set-fold" id="fold-types" aria-expanded="true" aria-controls="types-body"><span aria-hidden="true">›</span>Types</button></h3>
+          <div class="set-body" id="types-body">
           <ul class="type-rows" id="type-list"></ul>
           <form id="type-form" autocomplete="off">
             <input type="text" id="type-name" placeholder="New type, e.g. Bug" aria-label="New type's name" maxlength="40">
@@ -1062,9 +1087,11 @@ table.tasks { width: 100%; border-collapse: collapse; font-size: 15px; }
             <button class="btn" type="submit">Add type</button>
           </form>
           <p class="hint">Untick a type you don't use: it leaves the add box, and its tasks keep it. A new task starts at its type's priority. A type's own tab holds its open tasks with no day, as Ideas does. <span id="type-msg" role="status"></span></p>
+          </div>
         </div>
-        <div class="types lists-box" id="lists-box">
-          <h3>Lists</h3>
+        <div class="types lists-box set-sec" id="lists-box">
+          <h3 class="set-head"><button type="button" class="set-fold" id="fold-lists" aria-expanded="true" aria-controls="lists-body"><span aria-hidden="true">›</span>Lists</button></h3>
+          <div class="set-body" id="lists-body">
           <p class="hint">Today, Up Next, Waiting, Upcoming, People and Done are always shown. A type's own tab is set under Types.</p>
           <ul class="type-rows" id="tab-list"></ul>
           <div class="jira-setup" id="jira-setup">
@@ -1077,15 +1104,18 @@ table.tasks { width: 100%; border-collapse: collapse; font-size: 15px; }
             </ol>
             <div class="row"><button type="button" class="link-btn" id="jira-sync-setup">Sync now</button><span id="jira-sync-setup-msg" role="status"></span></div>
           </div>
+          </div>
         </div>
-        <div id="team-home"><div class="team" id="team-box">
-          <h3>Team</h3>
+        <div id="team-home"><div class="team set-sec" id="team-box">
+          <h3 class="set-head"><button type="button" class="set-fold" id="fold-team" aria-expanded="true" aria-controls="team-body"><span aria-hidden="true">›</span>Team</button></h3>
+          <div class="set-body" id="team-body">
           <ul id="team-list" hidden></ul>
           <form id="team-form" autocomplete="off">
             <input type="text" id="team-name" placeholder="Name, e.g. Sam" aria-label="Team member's name" maxlength="80">
             <button class="btn" type="submit">Add to team</button>
           </form>
           <p class="hint">The same team serves tasks and topics. Tasks are yours unless you pick someone under For; discussions and topics say who they're with. <span id="team-msg" role="status"></span></p>
+          </div>
         </div></div>
       </section>
     </div>
@@ -1145,6 +1175,20 @@ table.tasks { width: 100%; border-collapse: collapse; font-size: 15px; }
     get: (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } },
     set: (k, v) => { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { /* this visit only */ } },
   };
+  // Settings' sections, by the key in their fold button's and body's ids, and which are folded on this device.
+  const SET_SECS = [['appearance', 'Appearance'], ['ticket', 'Ticket link'], ['notify', 'Notifications'], ['types', 'Types'], ['lists', 'Lists'], ['team', 'Team']];
+  const setFolded = new Set();
+  try {
+    const f = JSON.parse(deviceStore.get('organizer-settings-folded') || '[]');
+    if (Array.isArray(f)) for (const k of f) if (SET_SECS.some(([s]) => s === k)) setFolded.add(k);
+  } catch (e) { /* every section starts open */ }
+  function showSetFold(key, name) {
+    const folded = setFolded.has(key);
+    const b = $('fold-' + key);
+    b.setAttribute('aria-expanded', String(!folded));
+    b.title = (folded ? 'Show ' : 'Hide ') + name;
+    $(key + '-body').hidden = folded;
+  }
   const validLook = (a) => ({
     theme: THEMES.some(([v]) => v === (a && a.theme)) ? a.theme : 'system',
     accent: ACCENTS.some(([v]) => v === (a && a.accent)) ? a.accent : 'blue',
@@ -2523,7 +2567,9 @@ table.tasks { width: 100%; border-collapse: collapse; font-size: 15px; }
     ui.topicPicked = true;
     ui.topicEditing = ui.topicRemoving = null;
     render();
-    const f = $('team-name'); if (f && !f.disabled) f.focus();
+    // Team folded: its heading, which unfolds it.
+    const f = setFolded.has('team') ? $('fold-team') : $('team-name');
+    if (f && !f.disabled) f.focus();
   }
 
   function backToTopics(id) {
@@ -3791,6 +3837,33 @@ table.tasks { width: 100%; border-collapse: collapse; font-size: 15px; }
       : 'Saved in the organizer, so your other devices show it too, unless one keeps its own.';
   }
 
+  // Settings → Notifications: what What you missed lists, saved for the whole organizer as organizer/settings.missed
+  // ("tasks", "topics" or "off"; no field is both). A value the page doesn't know reads as both. The buttons wait for the
+  // settings, since a pick saves the whole document from what's loaded; a pick is kept in memory at once, so a second
+  // one before the save comes back builds on the first.
+  const MISSED_MODES = [['both', 'Tasks and topics'], ['tasks', 'Tasks only'], ['topics', 'Topics only'], ['off', 'Off']];
+  const missedMode = () => (['tasks', 'topics', 'off'].includes(state.settings.missed) ? state.settings.missed : 'both');
+  function setMissedMode(v) {
+    if (!db || state.readOnly || !state.settingsLoaded) return;
+    const body = { ...state.settings };
+    if (v === 'both') delete body.missed; else body.missed = v;
+    state.settings = body;
+    write('organizer-settings', () => settingsRef().set(body));
+    render();
+  }
+  function renderNotify() {
+    const mode = missedMode();
+    const ro = !db || state.readOnly;
+    $('missed-pick').replaceChildren(...MISSED_MODES.map(([v, label]) => el('button', {
+      type: 'button', class: 'btn', id: 'notify-' + v, 'aria-pressed': String(mode === v), disabled: ro || !state.settingsLoaded,
+      onclick: () => setMissedMode(v),
+    }, label)));
+    $('missed-hint').textContent = (mode === 'off'
+      ? 'What you missed doesn’t open.'
+      : 'What you missed opens the first time the organizer loads each day, on each device, when ' + (mode === 'tasks' ? 'a task' : mode === 'topics' ? 'a topic' : 'a task or topic') + ' planned for an earlier day isn’t done.')
+      + (ro ? ' This organizer is read-only here, so it can’t be changed.' : ' Saved in the organizer, so all your devices match.');
+  }
+
   // Settings → Lists: All and Jira integration can be hidden, saved for the whole organizer.
   function setTabHidden(name, hide) {
     if (!db || state.readOnly) return;
@@ -4516,7 +4589,7 @@ table.tasks { width: 100%; border-collapse: collapse; font-size: 15px; }
   const RESTORE_COLLS = [['team', 'person'], ['types', 'type'], ['topics', 'topic'], ['tasks', 'task'], ['stickies', 'sticky'], ['days', 'day']];
   const RESTORE_WORDS = { person: ['team member', 'team members'], type: ['type', 'types'], topic: ['topic', 'topics'], task: ['task', 'tasks'], sticky: ['sticky note', 'sticky notes'], day: ['day', 'days'] };
   const RESTORE_NOT_SETTINGS = ['pageVersion', 'pageChanges'];
-  const SETTING_WORDS = { ticketUrl: 'ticket link', appearance: 'appearance', hiddenTabs: 'hidden tabs', jira: 'Jira connection' };
+  const SETTING_WORDS = { ticketUrl: 'ticket link', appearance: 'appearance', hiddenTabs: 'hidden tabs', jira: 'Jira connection', missed: 'What you missed' };
   const IMPORT_JSON_MAX = 10 * 1024 * 1024;
   // An id the store takes as one path segment, so a row can't be written anywhere but its own collection.
   const usableId = (id) => typeof id === 'string' && id.length <= 200 && /^[A-Za-z0-9_\-.~:@+]+$/.test(id) && id !== '.' && id !== '..';
@@ -5025,19 +5098,24 @@ table.tasks { width: 100%; border-collapse: collapse; font-size: 15px; }
   // last opened is kept on the device (`organizer-missed-day`); with storage blocked it opens on each load.
   function missedLists(today) {
     const byDay = (a, b) => topicDay(a).localeCompare(topicDay(b)) || String(a.title || '').localeCompare(String(b.title || ''));
+    // Settings › Notifications can leave out tasks or topics. Off keeps both, so a dialog already open stays as it was.
+    const mode = missedMode();
     return {
-      tasks: partition(state.tasks.filter((t) => !t.owner), today, today).carried,
-      topics: state.topics.filter((tp) => topicDay(tp) && topicDay(tp) < today).sort(byDay),
+      tasks: mode === 'topics' ? [] : partition(state.tasks.filter((t) => !t.owner), today, today).carried,
+      topics: mode === 'tasks' ? [] : state.topics.filter((tp) => topicDay(tp) && topicDay(tp) < today).sort(byDay),
     };
   }
   let missedChecked = null;
   function checkMissed() {
-    if (state.closed || !state.confirmed || state.slow || !state.topicsLoaded || (state.error && !state.readOnly)) return;
+    if (state.closed || !state.confirmed || state.slow || !state.topicsLoaded || !state.settingsLoaded || (state.error && !state.readOnly)) return;
     const today = dayKey();
     if (missedChecked === today) return;
     const remember = () => { try { localStorage.setItem('organizer-missed-day', today); } catch (e) { /* not kept: it opens on each load */ } };
     // Left open past midnight, it lists the new day's, which then counts as shown for that day.
     if (ui.missed) { missedChecked = today; remember(); return; }
+    // Turned off under Settings › Notifications: not shown on this visit, and not counted as shown, so turning it back on
+    // shows it at the next load.
+    if (missedMode() === 'off') { missedChecked = today; return; }
     if (ui.view || ui.exp || ui.imp) return;
     missedChecked = today;
     let seen = null;
@@ -5257,6 +5335,7 @@ table.tasks { width: 100%; border-collapse: collapse; font-size: 15px; }
     renderLists();
     applyLook();
     renderAppearance();
+    renderNotify();
     const shown = state.tasks.filter(matchesFilter);
     // With one person shown, their open discussions are the 1:1 agenda, kept out of the lists below.
     const person = personShown();
@@ -5575,6 +5654,16 @@ table.tasks { width: 100%; border-collapse: collapse; font-size: 15px; }
     const folded = JSON.parse(localStorage.getItem('organizer-topic-folded') || '[]');
     if (Array.isArray(folded)) ui.topicFolded = new Set(folded.filter((x) => typeof x === 'string'));
   } catch (e) { /* storage blocked: every part shows open */ }
+  // Settings' sections fold by their heading and start open; the folded ones are kept on this device
+  // (`organizer-settings-folded`). Both screens' Settings share the blocks, so they fold alike. render() leaves them be.
+  for (const [key, name] of SET_SECS) {
+    showSetFold(key, name);
+    $('fold-' + key).addEventListener('click', () => {
+      if (setFolded.has(key)) setFolded.delete(key); else setFolded.add(key);
+      deviceStore.set('organizer-settings-folded', setFolded.size ? JSON.stringify([...setFolded]) : null);
+      showSetFold(key, name);
+    });
+  }
   // The Add a task box starts folded each time the page opens, leaving the room to the list; a click on it opens the form
   // and puts the cursor in the title. Only a click on the summary moves focus: the page's own open/close fires toggle too.
   const addBox = $('add-box');

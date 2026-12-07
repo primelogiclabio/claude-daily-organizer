@@ -14,7 +14,8 @@ each with a count: **Today**, **Up Next**, **Waiting**, **Upcoming**,
 **Ideas**, **People**, **Jira integration** and **Done**, and shows one at a
 time. **All** shows every list stacked on one page. The pane stays in
 view as you scroll; on a phone it becomes tabs right above the list.
-**Settings** sits at the bottom of the pane. Its **Appearance** picks the theme
+**Settings** sits at the bottom of the pane. Each of its sections folds by
+its heading, and stays folded on that device. Its **Appearance** picks the theme
 (System, Light or Dark) and an accent colour; **Same on all my devices**, on by
 default, keeps your other devices in step, or untick it to give one device its
 own look. Ideas get their own list, so Up
@@ -335,7 +336,9 @@ earlier day and not done, and topics you planned to cover and didn't. Each
 task has **Today** to plan it for today, and each topic **Today** and
 **Covered**; a topic's name opens it, and **Show on Today** takes you to
 **Carried over**. **Got it** closes it until the next day. On a day with
-nothing missed it doesn't open.
+nothing missed it doesn't open. **Settings › Notifications** sets what it
+lists on all your devices: tasks and topics, tasks only, topics only, or
+off.
 
 It replaces the morning reminder from 0.25.0, a scheduled task whose
 notifications didn't reliably arrive. If you set one up, ask Claude to "stop
