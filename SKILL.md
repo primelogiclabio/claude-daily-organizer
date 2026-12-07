@@ -62,7 +62,7 @@ The organizer is the artifact the user points at: by a link, by name ("my daily 
   - `jira`, optional: `{url, syncedAt}`, the Jira Dashboard's artifact link and when its flags were last copied in; or `{status: "none", checkedAt}` when a sync found no Jira Dashboard.
   - `hiddenTabs`, optional: the lists the user hid, of `all` and `jira` (Jira integration).
   - `appearance`, optional: the look the user's devices share, `{theme, accent}`: `theme` is `system`, `light` or `dark`, and `accent` is `blue`, `teal`, `green`, `purple`, `rose` or `amber`. When the user asks to change it ("make my organizer dark", "use teal"), `update` `appearance` with both fields. A device that keeps its own look (Same on all my devices unticked) isn't affected, and Claude can't tell which do.
-  - `missed`, optional: what **What you missed** lists, set under the page's **Settings › Notifications**: `"tasks"`, `"topics"` or `"off"`. Without it, the page lists both (see What you missed).
+  - `missed`, optional: what **What you missed** lists, set under the page's **Settings › Notifications**: `"tasks"`, `"topics"` or `"off"`. Without it, or `null` (what the page saves for Tasks and topics), the page lists both (see What you missed).
 
   Organizers from before 0.10.0 keep these fields in `settings/main`, a name another skill's artifact might also use. Read it when `organizer/settings` doesn't exist; updating the page moves them (see Updating the page).
 

@@ -1,5 +1,5 @@
 <title>Daily Organizer</title>
-<meta name="daily-organizer-version" content="0.34.0">
+<meta name="daily-organizer-version" content="0.34.1">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -1321,6 +1321,34 @@ table.tasks { width: 100%; border-collapse: collapse; font-size: 15px; }
   const ownFields = (o) => Object.fromEntries(SETTINGS_FIELDS.filter((k) => o && o[k] !== undefined && o[k] !== null).map((k) => [k, o[k]]));
   const settingsRef = () => db.doc('organizer/settings');
   let settingsOwn = null, settingsLegacy = {};
+  // Settings are saved by field: an update of just what changed, so a field Claude or another device set meanwhile, or
+  // one not loaded yet, stays. The change shows at once, so a second pick before the save comes back builds on the first;
+  // a read-only page stops there. Without the document (a new organizer, or one whose settings still wait in
+  // settings/main) it reads again inside the queue and sets it, carrying the organizer's own fields over from
+  // settings/main. A read that's only a saved copy can't say the document isn't there, so it counts as the store being
+  // away. Resolves to whether it saved.
+  function saveSettings(fields) {
+    state.settings = { ...state.settings, ...fields };
+    if (!db || state.readOnly) return Promise.resolve(false);
+    let saved = false;
+    const sure = (snap) => {
+      if (snap.metadata && snap.metadata.fromCache) throw Object.assign(new Error('only a saved copy'), { code: 'unavailable' });
+      return snap;
+    };
+    return write('organizer-settings', async () => {
+      if (settingsOwn === null) {
+        const cur = sure(await settingsRef().get());
+        if (!cur.exists) {
+          const legacy = sure(await db.doc('settings/main').get());
+          await settingsRef().set({ ...ownFields(legacy.exists ? legacy.data() : {}), ...fields });
+          saved = true;
+          return;
+        }
+      }
+      await settingsRef().update(fields);
+      saved = true;
+    }).then(() => saved);
+  }
 
   const taskRef = (id) => db.collection('tasks').doc(id);
   const patch = (id, fields) => write(id, () => taskRef(id).update(fields));
@@ -3800,12 +3828,9 @@ table.tasks { width: 100%; border-collapse: collapse; font-size: 15px; }
 
   // A pick is shown at once and cached here; shared, it's also saved in the organizer for the other devices.
   // The shared look is updated here at once, so a second pick before the save comes back builds on the first; on a
-  // read-only page it changes only here.
+  // read-only page, or one whose save is refused, it changes only here.
   function writeLook(l) {
-    state.settings = { ...state.settings, appearance: { theme: l.theme, accent: l.accent } };
-    if (!db || state.readOnly) return;
-    const body = { ...state.settings };
-    write('organizer-settings', () => settingsRef().set(body));
+    saveSettings({ appearance: { theme: l.theme, accent: l.accent } });
   }
   function setLook(key, value) {
     const next = { ...lookShown(), [key]: value };
@@ -3838,17 +3863,18 @@ table.tasks { width: 100%; border-collapse: collapse; font-size: 15px; }
   }
 
   // Settings → Notifications: what What you missed lists, saved for the whole organizer as organizer/settings.missed
-  // ("tasks", "topics" or "off"; no field is both). A value the page doesn't know reads as both. The buttons wait for the
-  // settings, since a pick saves the whole document from what's loaded; a pick is kept in memory at once, so a second
-  // one before the save comes back builds on the first.
+  // ("tasks", "topics" or "off"; no field, or null, is both). A value the page doesn't know reads as both. The buttons
+  // wait for the settings, so the one pressed is the organizer's. A pick shows at once; refused, it goes back to what the
+  // organizer holds.
   const MISSED_MODES = [['both', 'Tasks and topics'], ['tasks', 'Tasks only'], ['topics', 'Topics only'], ['off', 'Off']];
   const missedMode = () => (['tasks', 'topics', 'off'].includes(state.settings.missed) ? state.settings.missed : 'both');
   function setMissedMode(v) {
     if (!db || state.readOnly || !state.settingsLoaded) return;
-    const body = { ...state.settings };
-    if (v === 'both') delete body.missed; else body.missed = v;
-    state.settings = body;
-    write('organizer-settings', () => settingsRef().set(body));
+    saveSettings({ missed: v === 'both' ? null : v }).then((saved) => {
+      if (saved) return;
+      state.settings = { ...state.settings, missed: settingsOwn ? settingsOwn.missed : undefined };
+      render();
+    });
     render();
   }
   function renderNotify() {
@@ -3864,13 +3890,13 @@ table.tasks { width: 100%; border-collapse: collapse; font-size: 15px; }
       + (ro ? ' This organizer is read-only here, so it can’t be changed.' : ' Saved in the organizer, so all your devices match.');
   }
 
-  // Settings → Lists: All and Jira integration can be hidden, saved for the whole organizer.
+  // Settings → Lists: All and Jira integration can be hidden, saved for the whole organizer. It's shown at once, so a
+  // second tick before the save comes back builds on the first.
   function setTabHidden(name, hide) {
     if (!db || state.readOnly) return;
     const now = hiddenTabs();
     const next = hide ? [...new Set([...now, name])] : now.filter((n) => n !== name);
-    const body = { ...state.settings, hiddenTabs: next.length ? next : null };
-    write('organizer-settings', () => settingsRef().set(body));
+    saveSettings({ hiddenTabs: next.length ? next : null });
     render();
   }
 
@@ -5697,9 +5723,8 @@ table.tasks { width: 100%; border-collapse: collapse; font-size: 15px; }
     if (value && !/^https?:\/\//i.test(value)) { msg.textContent = 'Start the link with https://'; return; }
     ui.settingsTyped = false;
     state.error = '';
-    const body = { ...state.settings, ticketUrl: value || null };
-    write('organizer-settings', () => settingsRef().set(body)).then(() => {
-      if (!state.error) msg.textContent = value ? 'Saved. Ticket keys now link there.' : 'Saved. Ticket keys show as plain text.';
+    saveSettings({ ticketUrl: value || null }).then((saved) => {
+      if (saved && !state.error) msg.textContent = value ? 'Saved. Ticket keys now link there.' : 'Saved. Ticket keys show as plain text.';
     });
   });
 
